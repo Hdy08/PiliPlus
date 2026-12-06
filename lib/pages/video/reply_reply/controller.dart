@@ -135,6 +135,7 @@ class VideoReplyReplyController extends ReplyController
   @pragma('vm:notify-debugger-on-exception')
   void jumpToItem(int index) {
     SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (isClosed || this.index.rawValue != index) return;
       colorAnimController.forward(from: 0);
       try {
         // ignore: invalid_use_of_visible_for_testing_member
@@ -247,15 +248,29 @@ class VideoReplyReplyController extends ReplyController
   }
 
   void nextReplyRound() {
-    _replyTimer = null;
+    _cancelReplyTimer();
+    if (isClosed ||
+        isLoading ||
+        inFetchReply ||
+        !loadingState.rawValue.isSuccess) {
+      return;
+    }
     _inflightReply = _fetchNextReply();
   }
 
   void _createReplyTimer() {
-    _replyTimer = Timer(const Duration(milliseconds: 300), nextReplyRound);
+    _replyTimer = Timer(const Duration(milliseconds: 300), () {
+      if (isLoading) {
+        _createReplyTimer();
+      } else {
+        nextReplyRound();
+      }
+    });
   }
 
   Future<void> _fetchNextReply() async {
+    final previousOffset = nextOffset;
+    final wasEnd = isEnd;
     try {
       if (isEnd && foldCard != null) {
         await loadFoldList(toast: false);
@@ -268,7 +283,7 @@ class VideoReplyReplyController extends ReplyController
     if (!isClosed) {
       if (isEnd && foldCard == null) {
         buildTree();
-      } else {
+      } else if (nextOffset != previousOffset || isEnd != wasEnd) {
         _createReplyTimer();
       }
     }
@@ -276,18 +291,32 @@ class VideoReplyReplyController extends ReplyController
 
   @override
   Future<void> queryData([bool isRefresh = true]) async {
+    if (isLoading) return;
     await super.queryData(isRefresh);
+    if (isClosed) return;
     if (isEnd) {
       progress.value = 1;
     } else if (count.rawValue > 0) {
       progress.value =
           (loadingState.rawValue.dataOrNull?.length ?? 0) / count.rawValue;
     }
+    if (isRefresh &&
+        dialog == null &&
+        !inFetchReply &&
+        loadingState.rawValue.isSuccess &&
+        Pref.defaultThreadedReply) {
+      if (isEnd && foldCard == null) {
+        buildTree();
+      } else {
+        _createReplyTimer();
+      }
+    }
   }
 
   @override
   Future<void> onLoadMore() {
     if (_replyTimer != null) {
+      if (isLoading) return Future.syncValue(null);
       assert(_inflightReply == null);
       _cancelReplyTimer();
       return _inflightReply = _fetchNextReply();
@@ -307,6 +336,7 @@ class VideoReplyReplyController extends ReplyController
   Future<void> onRefresh() async {
     if (replyTree.rawValue != null) return Future.syncValue(null);
     if (_inflightReply != null) await _inflightReply;
+    if (isClosed || replyTree.rawValue != null) return;
     _cancelReplyTimer();
     return super.onRefresh();
   }
@@ -321,18 +351,26 @@ class VideoReplyReplyController extends ReplyController
   final replyTree = Rxn<ReplyTree>();
 
   void buildTree() {
-    final data = loadingState.rawValue.data!;
-    if (data.isEmpty) return;
+    final data = loadingState.rawValue.dataOrNull;
+    if (data == null || data.isEmpty) return;
+    final selectedIndex = index.rawValue;
+    final selectedId = selectedIndex != null && selectedIndex < data.length
+        ? data[selectedIndex].id
+        : null;
     final seen = HashSet<Int64>();
     data.retainWhere((i) => seen.add(i.id));
-    showReplyTree = true;
-    replyTree.value = ReplyTree.build(
+    final tree = ReplyTree.build(
       data: data,
       seen: seen,
       rootId: firstFloor.rawValue?.id ?? data.first.root,
       removed: removedReply,
       foldDepth: Pref.foldDepth,
     );
+    final target = selectedId == null ? null : tree.revealReply(selectedId);
+    index.value = target;
+    showReplyTree = true;
+    replyTree.value = tree;
+    if (target != null) jumpToItem(target);
   }
 
   void toggleCollapseTree(int index) {

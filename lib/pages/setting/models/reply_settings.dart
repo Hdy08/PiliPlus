@@ -96,6 +96,12 @@ List<SettingsModel> get replySettings => [
       ReplyGrpc.enableFilter = value.pattern.isNotEmpty;
     },
   ),
+  const SwitchModel(
+    title: '默认使用线程化评论',
+    subtitle: '打开楼中楼时自动加载全部回复',
+    leading: Icon(Icons.view_comfortable_outlined),
+    setKey: SettingBoxKey.defaultThreadedReply,
+  ),
   NormalModel(
     title: '线程式评论折叠阈值',
     getSubtitle: () => '当前：「${Pref.foldDepth}」，0为不折叠',

@@ -264,16 +264,17 @@ class _VideoReplyReplyPanelState extends State<VideoReplyReplyPanel>
               visualDensity: .compact,
               onPressed: () {
                 if (controller.replyTree.rawValue != null) {
+                  controller.index.value = null;
                   controller
                     ..showReplyTree = !controller.showReplyTree
                     ..replyTree.refresh();
                   return;
                 }
 
-                if (controller.isEnd && controller.foldCard == null) {
-                  controller.buildTree();
-                } else if (controller.inFetchReply) {
+                if (controller.isLoading || controller.inFetchReply) {
                   SmartDialog.showToast('正在拉取评论，请稍后');
+                } else if (controller.isEnd && controller.foldCard == null) {
+                  controller.buildTree();
                 } else {
                   if (controller.foldCard != null) {
                     controller.nextReplyRound();

@@ -1152,6 +1152,9 @@ abstract final class Pref {
   static bool get filterIntro =>
       _setting.get(SettingBoxKey.filterIntro, defaultValue: false);
 
+  static bool get defaultThreadedReply =>
+      _setting.get(SettingBoxKey.defaultThreadedReply, defaultValue: false);
+
   static int get foldDepth =>
       _setting.get(SettingBoxKey.foldDepth, defaultValue: 0);
 

@@ -285,6 +285,21 @@ extension type ReplyTree._(List<ReplyTreeNode> _vis)
     return ReplyTree._(rows);
   }
 
+  /// 定位回复时只展开包含目标的折叠节点。
+  int? revealReply(Int64 id) {
+    bool containsReply(ReplyTreeNode node) =>
+        node.reply.id == id || (node._children?.any(containsReply) ?? false);
+
+    for (var i = 0; i < _vis.length; i++) {
+      final node = _vis[i];
+      if (node.reply.id == id) return i;
+      if (node.collapsed != 0 && containsReply(node)) {
+        toggleCollapse(i);
+      }
+    }
+    return null;
+  }
+
   /// 返回 [index] 处节点的可见子树在 [_vis] 中的末尾下标（不含）。
   ///
   /// 或许可以考虑多峰有平台的二分，但更复杂。

@@ -263,6 +263,7 @@ abstract final class SettingBoxKey {
       liveCdnUrl = 'liveCdnUrl',
       saveReply = 'saveReply',
       appFont = 'appFont',
+      defaultThreadedReply = 'defaultThreadedReply',
       foldDepth = 'foldDepth';
 }
 

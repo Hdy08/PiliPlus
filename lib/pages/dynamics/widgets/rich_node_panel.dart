@@ -1,5 +1,6 @@
 import 'dart:io' show Platform;
 
+import 'package:PiliPlus/common/constants.dart';
 import 'package:PiliPlus/common/widgets/emote_tooltip.dart';
 import 'package:PiliPlus/common/widgets/gesture/tap_gesture_recognizer.dart';
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
@@ -34,47 +35,62 @@ TextSpan? richNode(
     late final style = TextStyle(color: theme.colorScheme.primary);
     final List<InlineSpan> spanChildren = [];
 
-    final moduleDynamic = item.modules.moduleDynamic;
-    final opus = moduleDynamic?.major?.opus;
-    List<RichTextNodeItem>? richTextNodes;
-    if (moduleDynamic?.desc case final desc?) {
-      richTextNodes = desc.richTextNodes;
-      if (richTextNodes == null || richTextNodes.isEmpty) {
-        return TextSpan(text: desc.text);
-      }
-    } else if (opus case DynamicOpusModel(
-      :final title,
-      :final summary,
-    )) {
-      // 动态页面 richTextNodes 层级可能与主页动态层级不同
-      richTextNodes = summary?.richTextNodes;
-      if (title != null && title.isNotEmpty) {
-        if (richTextNodes == null || richTextNodes.isEmpty) {
-          return TextSpan(
-            text: title,
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          );
-        } else {
-          spanChildren.add(
-            TextSpan(
-              text: '$title\n',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          );
+    void addPlainText(String? text) {
+      if (text == null || text.isEmpty) return;
+      var start = 0;
+      for (final match in Constants.urlRegex.allMatches(text)) {
+        if (match.start > start) {
+          spanChildren.add(TextSpan(text: text.substring(start, match.start)));
         }
+        final url = match[0]!;
+        spanChildren.add(
+          TextSpan(
+            text: url,
+            style: style,
+            recognizer: NoDeadlineTapGestureRecognizer()
+              ..onTap = () => PageUtils.handleWebview(url),
+          ),
+        );
+        start = match.end;
+      }
+      if (start < text.length) {
+        spanChildren.add(TextSpan(text: text.substring(start)));
       }
     }
 
+    final moduleDynamic = item.modules.moduleDynamic;
+    final desc = moduleDynamic?.desc;
+    final opus = moduleDynamic?.major?.opus;
+    final summary = opus?.summary;
+    final richTextNodes = desc != null
+        ? desc.richTextNodes
+        : summary?.richTextNodes;
+    final plainText = desc != null ? desc.text : summary?.text;
+    if (opus?.title case final title? when desc == null && title.isNotEmpty) {
+      spanChildren.add(
+        TextSpan(
+          text:
+              richTextNodes?.isNotEmpty == true || plainText?.isNotEmpty == true
+              ? '$title\n'
+              : title,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+      );
+    }
+
     if (richTextNodes == null || richTextNodes.isEmpty) {
-      return null;
+      addPlainText(plainText);
+      if (spanChildren.isEmpty) return null;
+      return TextSpan(children: spanChildren);
     } else {
       for (final i in richTextNodes) {
         switch (i.type) {
           case 'RICH_TEXT_NODE_TYPE_TEXT':
-            if (i.origText == _linkFoldedText) {
+            final text = i.origText ?? i.text;
+            if (text == _linkFoldedText) {
               item.linkFolded = true;
             }
-            spanChildren.add(TextSpan(text: i.origText));
+            addPlainText(text);
             break;
           // 表情
           case 'RICH_TEXT_NODE_TYPE_EMOJI' when (i.emoji != null):

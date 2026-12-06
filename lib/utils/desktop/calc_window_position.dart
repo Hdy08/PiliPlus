@@ -45,8 +45,8 @@ Offset calcWindowPosition(Size windowSize) {
       final dy = windowPosition[1];
       if (dx >= visibleStartX &&
           dy >= visibleStartY &&
-          dx < (visibleWidth - 30) &&
-          dy < (visibleHeight - 30)) {
+          dx < (workArea.right - 30) &&
+          dy < (workArea.bottom - 30)) {
         return Offset(dx, dy);
       }
     } catch (_) {}

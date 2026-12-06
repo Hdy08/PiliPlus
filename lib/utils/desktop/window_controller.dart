@@ -22,13 +22,7 @@ class WindowController {
   double? _opacity;
 
   final _setting = GStorage.setting;
-  bool _isMaximized = false;
-  set windowMaximizedPref(bool value) {
-    _setting.put(SettingBoxKey.isWindowMaximized, value);
-  }
-
-  Timer? _moveTimer;
-  Timer? _resizeTimer;
+  Timer? _boundsTimer;
   static const _kDuration = Duration(milliseconds: 200);
 
   late bool minimizeOnExit = Pref.minimizeOnExit;
@@ -42,7 +36,6 @@ class WindowController {
     if (window == null) return;
     _window = window;
     _windowId = window.addListener(_windowListener);
-    _isMaximized = window.isMaximized;
   }
 
   void _windowListener(WindowEvent event) {
@@ -55,21 +48,12 @@ class WindowController {
         break;
       case WindowMinimizedEvent():
         break;
-      case WindowMaximizedEvent():
-        windowMaximizedPref = _isMaximized = true;
+      case WindowMaximizedEvent() || WindowRestoredEvent():
+        _saveMaximizedState();
         break;
-      case WindowRestoredEvent():
-        if (_isMaximized) {
-          windowMaximizedPref = _isMaximized = false;
-        }
-        break;
-      case WindowMovedEvent():
-        _moveTimer?.cancel();
-        _moveTimer = Timer(_kDuration, onWindowMoved);
-        break;
-      case WindowResizedEvent():
-        _resizeTimer?.cancel();
-        _resizeTimer = Timer(_kDuration, onWindowResized);
+      case WindowMovedEvent() || WindowResizedEvent():
+        _boundsTimer?.cancel();
+        _boundsTimer = Timer(_kDuration, _saveNormalBounds);
         break;
       case WindowCreatedEvent():
         break;
@@ -98,24 +82,28 @@ class WindowController {
     }
   }
 
-  void onWindowMoved() {
+  Future<void>? _saveMaximizedState() {
     final window = _window;
-    if (window == null) return;
-    if (PlPlayerController.instance?.updatePipBounds(window) ?? false) {
-      return;
+    if (window == null ||
+        window.isMinimized ||
+        window.isFullScreen ||
+        (PlPlayerController.instance?.isDesktopPip ?? false)) {
+      return null;
     }
-    final position = window.position;
-    _setting.put(SettingBoxKey.windowPosition, [position.x, position.y]);
+    final maximized = window.isMaximized;
+    if (maximized == Pref.isWindowMaximized) return null;
+    return _setting.put(SettingBoxKey.isWindowMaximized, maximized);
   }
 
-  void onWindowResized() {
+  Future<void>? _saveNormalBounds() {
     final window = _window;
-    if (window == null) return;
+    if (window == null || window.isMinimized) return null;
     if (PlPlayerController.instance?.updatePipBounds(window) ?? false) {
-      return;
+      return null;
     }
+    if (window.isMaximized || window.isFullScreen) return null;
     final bounds = window.bounds;
-    _setting.putAll({
+    return _setting.putAll({
       SettingBoxKey.windowSize: [bounds.width, bounds.height],
       SettingBoxKey.windowPosition: [bounds.x, bounds.y],
     });
@@ -140,6 +128,8 @@ class WindowController {
   }
 
   Future<void> onClose() async {
+    _boundsTimer?.cancel();
+    await Future.wait([?_saveMaximizedState(), ?_saveNormalBounds()]);
     await GStorage.compact();
     await GStorage.close();
     TrayController.instance.dispose();
@@ -174,8 +164,7 @@ class WindowController {
   }
 
   void dispose() {
-    _moveTimer?.cancel();
-    _resizeTimer?.cancel();
+    _boundsTimer?.cancel();
     _window?.removeListener(_windowId!);
     _window = null;
   }

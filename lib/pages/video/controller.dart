@@ -14,6 +14,7 @@ import 'package:PiliPlus/grpc/dm.dart';
 import 'package:PiliPlus/http/browser_ua.dart';
 import 'package:PiliPlus/http/fav.dart';
 import 'package:PiliPlus/http/init.dart';
+import 'package:PiliPlus/http/danmaku.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/user.dart';
 import 'package:PiliPlus/http/video.dart';
@@ -40,6 +41,7 @@ import 'package:PiliPlus/pages/common/publish/publish_route.dart';
 import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/pages/video/download_panel/view.dart';
+import 'package:PiliPlus/pages/video/interactive_danmaku/model.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/medialist/view.dart';
@@ -61,6 +63,7 @@ import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:PiliPlus/utils/reply_scheme_helper.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/subtitle_utils.dart';
 import 'package:PiliPlus/utils/theme_utils.dart';
@@ -117,6 +120,54 @@ class VideoDetailController extends GetxController
   // 请求返回的视频信息
   late PlayUrlModel data;
   final RxBool videoState = false.obs;
+  final interactiveCards = Rx<List<InteractiveDanmaku>>(const []);
+  late final interactiveCardSelection = Pref.interactiveDanmaku.obs;
+  StreamSubscription? _interactiveCardSettings;
+  Future<void>? _interactiveCardRequest;
+  bool _interactiveCardsLoaded = false;
+  int _interactiveCardGeneration = 0;
+
+  Future<void> loadInteractiveCards({bool refresh = false}) async {
+    if (isClosed || isFileSource || interactiveCardSelection.value == 0) return;
+    final currentAid = aid, currentCid = cid.value;
+    final generation = _interactiveCardGeneration;
+    bool isCurrent() =>
+        !isClosed &&
+        generation == _interactiveCardGeneration &&
+        currentAid == aid &&
+        currentCid == cid.value;
+
+    if (_interactiveCardRequest case final pending?) {
+      await pending;
+      if (!refresh || !isCurrent() || interactiveCardSelection.value == 0) {
+        return;
+      }
+    }
+    if (_interactiveCardsLoaded && !refresh) return;
+
+    final request = () async {
+      try {
+        var commands = await DanmakuHttp.commandDanmaku(currentAid, currentCid);
+        if (!isCurrent()) return;
+        if (commands == null) {
+          final response = await DmGrpc.dmView(currentAid, currentCid);
+          if (!isCurrent()) return;
+          commands = response.dataOrNull?.command.commandDms;
+        }
+        if (commands != null) {
+          interactiveCards.value = InteractiveDanmaku.parse(commands);
+          _interactiveCardsLoaded = true;
+        }
+      } catch (error) {
+        if (kDebugMode) debugPrint('loadInteractiveCards: $error');
+      }
+    }();
+    _interactiveCardRequest = request;
+    await request;
+    if (identical(request, _interactiveCardRequest)) {
+      _interactiveCardRequest = null;
+    }
+  }
 
   /// 播放器配置 画质 音质 解码格式
   final Rxn<VideoQuality> currentVideoQa = Rxn<VideoQuality>();
@@ -426,6 +477,14 @@ class VideoDetailController extends GetxController
     sourceType = args['sourceType'] ?? SourceType.normal;
     isFileSource = sourceType == SourceType.file;
     isPlayAll = sourceType != SourceType.normal && !isFileSource;
+    if (!isFileSource) {
+      _interactiveCardSettings = GStorage.setting
+          .watch(key: SettingBoxKey.interactiveDanmaku)
+          .listen((_) {
+            interactiveCardSelection.value = Pref.interactiveDanmaku;
+            if (videoState.value) unawaited(loadInteractiveCards());
+          });
+    }
     if (isFileSource) {
       initFileSource(args['entry']);
     } else if (isPlayAll) {
@@ -810,6 +869,7 @@ class VideoDetailController extends GetxController
     }
 
     if (!isFileSource) {
+      unawaited(loadInteractiveCards());
       if (vttSubtitlesIndex.value == -1) {
         _queryPlayInfo();
       }
@@ -1297,6 +1357,7 @@ class VideoDetailController extends GetxController
 
   @override
   void onClose() {
+    _interactiveCardSettings?.cancel();
     cid.close();
     if (isFileSource) {
       cacheLocalProgress();
@@ -1325,6 +1386,10 @@ class VideoDetailController extends GetxController
 
     // danmaku
     savedDanmaku = null;
+    _interactiveCardGeneration++;
+    _interactiveCardsLoaded = false;
+    _interactiveCardRequest = null;
+    interactiveCards.value = const [];
 
     // subtitle
     subtitles.clear();

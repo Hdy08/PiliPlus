@@ -30,6 +30,7 @@ import 'package:PiliPlus/pages/danmaku/danmaku_model.dart';
 import 'package:PiliPlus/pages/live_room/widgets/bottom_control.dart'
     as live_bottom;
 import 'package:PiliPlus/pages/video/controller.dart';
+import 'package:PiliPlus/pages/video/interactive_danmaku/overlay.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/post_panel/popup_menu_text.dart';
@@ -135,6 +136,8 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
   final _videoSurfaceKey = GlobalKey();
   final _hoverHeaderKey = GlobalKey();
   final _hoverFooterKey = GlobalKey();
+  final _interactiveCardInsets = ValueNotifier<EdgeInsets?>(null);
+  bool _cardInsetsUpdateScheduled = false;
   final _hoverLockKey = GlobalKey();
   final _hoverScreenshotKey = GlobalKey();
   final _videoKey = GlobalKey();
@@ -396,6 +399,7 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     _controlsListener?.cancel();
     _animationController.dispose();
     _transformationController.dispose();
+    _interactiveCardInsets.dispose();
     _removeDmAction();
     if (PlatformUtils.isMobile) {
       FlutterVolumeController.removeListener();
@@ -1324,6 +1328,26 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
     }
   }
 
+  void _updateInteractiveCardInsets() {
+    if (_cardInsetsUpdateScheduled) return;
+    _cardInsetsUpdateScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _cardInsetsUpdateScheduled = false;
+      if (!mounted) return;
+      final header = _hoverHeaderKey.currentContext?.findRenderObject();
+      final footer = _hoverFooterKey.currentContext?.findRenderObject();
+      if (header is RenderBox &&
+          header.hasSize &&
+          footer is RenderBox &&
+          footer.hasSize) {
+        _interactiveCardInsets.value = EdgeInsets.only(
+          top: header.size.height,
+          bottom: footer.size.height,
+        );
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     maxWidth = widget.maxWidth;
@@ -1583,51 +1607,91 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           ),
         ),
 
+        if (widget.videoDetailController case final detail?
+            when !detail.isFileSource)
+          Positioned.fill(
+            child: Obx(() {
+              final selection = detail.interactiveCardSelection.value;
+              final cid = detail.cid.value;
+              final cards = detail.interactiveCards.value;
+              if (cards.isEmpty || plPlayerController.cid != cid) {
+                return const SizedBox.shrink();
+              }
+              final seeking = plPlayerController.isSeeking.value;
+              final locked = plPlayerController.controlsLock.value;
+              _updateInteractiveCardInsets();
+              return InteractiveDanmakuOverlay(
+                key: ValueKey((detail.aid, cid)),
+                detail: detail,
+                player: plPlayerController,
+                video: videoController,
+                transformation: _transformationController,
+                alignment: widget.alignment,
+                cards: cards,
+                selection: selection,
+                hidden: seeking || locked || plPlayerController.isPipMode,
+                controlInsets: _interactiveCardInsets,
+              );
+            }),
+          ),
+
         // 头部、底部控制条
         Positioned.fill(
           top: -1,
           bottom: -1,
           child: ClipRect(
             child: RepaintBoundary(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  AppBarAni(
-                    key: PlatformUtils.isDesktop ? _hoverHeaderKey : null,
-                    isTop: true,
-                    controller: _animationController,
-                    isFullScreen: isFullScreen,
-                    removeSafeArea: plPlayerController.removeSafeArea,
-                    child: plPlayerController.isDesktopPip
-                        ? GestureDetector(
-                            behavior: HitTestBehavior.translucent,
-                            onPanStart: (_) => WindowController.instance.window
-                                ?.startDragging(),
-                            child: widget.headerControl,
-                          )
-                        : widget.headerControl,
-                  ),
-                  AppBarAni(
-                    key: PlatformUtils.isDesktop ? _hoverFooterKey : null,
-                    isTop: false,
-                    controller: _animationController,
-                    isFullScreen: isFullScreen,
-                    removeSafeArea: plPlayerController.removeSafeArea,
-                    child:
-                        widget.bottomControl ??
-                        BottomControl(
-                          maxWidth: maxWidth,
-                          isFullScreen: isFullScreen,
-                          animCtr: _animationController,
-                          controller: plPlayerController,
-                          videoDetailController: videoDetailController,
-                          buildBottomControl: () => buildBottomControl(
-                            videoDetailController,
-                            maxWidth > maxHeight,
-                          ),
-                        ),
-                  ),
-                ],
+              child: NotificationListener<SizeChangedLayoutNotification>(
+                onNotification: (_) {
+                  _updateInteractiveCardInsets();
+                  return false;
+                },
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    AppBarAni(
+                      key: _hoverHeaderKey,
+                      isTop: true,
+                      controller: _animationController,
+                      isFullScreen: isFullScreen,
+                      removeSafeArea: plPlayerController.removeSafeArea,
+                      child: SizeChangedLayoutNotifier(
+                        child: plPlayerController.isDesktopPip
+                            ? GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onPanStart: (_) => WindowController
+                                    .instance
+                                    .window
+                                    ?.startDragging(),
+                                child: widget.headerControl,
+                              )
+                            : widget.headerControl,
+                      ),
+                    ),
+                    AppBarAni(
+                      key: _hoverFooterKey,
+                      isTop: false,
+                      controller: _animationController,
+                      isFullScreen: isFullScreen,
+                      removeSafeArea: plPlayerController.removeSafeArea,
+                      child: SizeChangedLayoutNotifier(
+                        child:
+                            widget.bottomControl ??
+                            BottomControl(
+                              maxWidth: maxWidth,
+                              isFullScreen: isFullScreen,
+                              animCtr: _animationController,
+                              controller: plPlayerController,
+                              videoDetailController: videoDetailController,
+                              buildBottomControl: () => buildBottomControl(
+                                videoDetailController,
+                                maxWidth > maxHeight,
+                              ),
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

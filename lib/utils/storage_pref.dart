@@ -1155,6 +1155,9 @@ abstract final class Pref {
   static bool get defaultThreadedReply =>
       _setting.get(SettingBoxKey.defaultThreadedReply, defaultValue: false);
 
+  static int get interactiveDanmaku =>
+      _setting.get(SettingBoxKey.interactiveDanmaku, defaultValue: 0);
+
   static int get foldDepth =>
       _setting.get(SettingBoxKey.foldDepth, defaultValue: 0);
 

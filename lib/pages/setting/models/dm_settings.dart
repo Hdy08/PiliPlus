@@ -2,6 +2,7 @@ import 'dart:math' show max;
 
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
+import 'package:PiliPlus/pages/video/interactive_danmaku/model.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -30,6 +31,11 @@ List<SettingsModel> get dmSettings => [
     setKey: SettingBoxKey.enableTapDm,
     defaultVal: true,
   ),
+  const NormalModel(
+    title: '视频互动卡片',
+    leading: Icon(Icons.interests_outlined),
+    onTap: _showInteractiveDanmakuDialog,
+  ),
   NormalModel(
     title: '弹幕行高',
     subtitle: '默认1.6',
@@ -54,6 +60,55 @@ List<SettingsModel> get dmSettings => [
     defaultVal: false,
   ),
 ];
+
+Future<void> _showInteractiveDanmakuDialog(
+  BuildContext context,
+  VoidCallback refresh,
+) async {
+  var selection = Pref.interactiveDanmaku;
+  final result = await showDialog<int>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: const Text('视频互动卡片'),
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final type in InteractiveDanmakuType.values)
+              CheckboxListTile(
+                title: Text(type.label),
+                secondary: Icon(switch (type) {
+                  .guide => Icons.thumb_up_outlined,
+                  .link => Icons.video_library_outlined,
+                  .vote => Icons.poll_outlined,
+                  .reserve => Icons.notifications_outlined,
+                  .grade => Icons.star_outline_rounded,
+                }),
+                value: type.isEnabled(selection),
+                onChanged: (_) => setState(() => selection ^= type.flag),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, selection),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (result != null && result != Pref.interactiveDanmaku) {
+    await GStorage.setting.put(SettingBoxKey.interactiveDanmaku, result);
+    if (context.mounted) refresh();
+  }
+}
 
 void _showDmHeightDialog(BuildContext context, VoidCallback setState) {
   String danmakuLineHeight = Pref.danmakuLineHeight.toString();

@@ -17,6 +17,8 @@ class ActionItem extends StatelessWidget {
     this.selectStatus = false,
     required this.semanticsLabel,
     this.expand = true,
+    this.hitSize,
+    this.iconSize = 18,
     this.animation,
     this.onStartTriple,
     this.onCancelTriple,
@@ -33,6 +35,8 @@ class ActionItem extends StatelessWidget {
   final bool selectStatus;
   final String semanticsLabel;
   final bool expand;
+  final Size? hitSize;
+  final double iconSize;
   final Animation<double>? animation;
   final VoidCallback? onStartTriple;
   final void Function([bool])? onCancelTriple;
@@ -45,19 +49,21 @@ class ActionItem extends StatelessWidget {
     late final primary = !expand && colorScheme.isLight
         ? colorScheme.inversePrimary
         : colorScheme.primary;
-    final iconColor = selectStatus ? primary : icon.color ?? colorScheme.outline;
+    final iconColor = selectStatus
+        ? primary
+        : icon.color ?? colorScheme.outline;
     final asset = selectStatus ? selectIconAsset : iconAsset;
     Widget child = asset == null
         ? Icon(
             selectStatus ? selectIcon!.icon! : icon.icon,
-            size: 18,
+            size: iconSize,
             color: iconColor,
             semanticLabel: semanticsLabel,
           )
         : SvgPicture.asset(
             asset,
-            width: 18,
-            height: 18,
+            width: iconSize,
+            height: iconSize,
             colorFilter: ColorFilter.mode(iconColor, BlendMode.srcIn),
             semanticsLabel: semanticsLabel,
           );
@@ -96,7 +102,12 @@ class ActionItem extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [child, _buildText(theme)],
               )
-            : child,
+            : hitSize == null
+            ? child
+            : SizedBox.fromSize(
+                size: hitSize,
+                child: Center(child: child),
+              ),
       ),
     );
     return expand ? Expanded(child: child) : child;

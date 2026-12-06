@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:PiliPlus/grpc/bilibili/community/service/dm/v1.pb.dart'
+    show CommandDm, DmWebViewReply;
 import 'package:PiliPlus/http/api.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
@@ -6,6 +10,91 @@ import 'package:PiliPlus/utils/accounts.dart';
 import 'package:dio/dio.dart';
 
 abstract final class DanmakuHttp {
+  static Future<List<CommandDm>?> commandDanmaku(int aid, int cid) async {
+    final res = await Request().get<Uint8List>(
+      Api.danmakuWebView,
+      queryParameters: {'type': 1, 'pid': aid, 'oid': cid},
+      options: Options(responseType: ResponseType.bytes),
+    );
+    if (res.data case final Uint8List bytes) {
+      try {
+        return DmWebViewReply.fromBuffer(bytes).commandDms;
+      } catch (_) {
+        // The service can return an error body instead of protobuf.
+      }
+    }
+    return null;
+  }
+
+  static Future<LoadingState<void>> voteCommand({
+    required int aid,
+    required int cid,
+    required int progress,
+    required int voteId,
+    required int voteType,
+    required String commandId,
+    required int optionId,
+    required bool selfDefined,
+  }) => _postCommand(Api.commandDanmakuVote, {
+    ..._commandVideoFields(aid, cid, progress),
+    'vote_id': voteId,
+    'vote_type': voteType,
+    'cmd_id_str': commandId,
+    'option_id': optionId,
+    'has_self_def': selfDefined ? 1 : 0,
+  });
+
+  static Future<LoadingState<void>> gradeCommand({
+    required int aid,
+    required int cid,
+    required int progress,
+    required int gradeId,
+    required int score,
+  }) => _postCommand(Api.commandDanmakuGrade, {
+    ..._commandVideoFields(aid, cid, progress),
+    'grade_id': gradeId,
+    'grade_score': score,
+  });
+
+  static Future<LoadingState<void>> reserveCommand({
+    required int reserveId,
+    required bool cancel,
+  }) => _postCommand(
+    '${Api.commandDanmakuReserve}${cancel ? '/cancel' : ''}',
+    {'sid': reserveId, 'mid': Accounts.main.mid, 'from': 'player'},
+  );
+
+  static Map<String, Object> _commandVideoFields(
+    int aid,
+    int cid,
+    int progress,
+  ) => {
+    'aid': aid,
+    'cid': cid,
+    'progress': progress,
+    'polaris_app_id': 100,
+    'polaris_platform': 5,
+    'spmid': '333.788.0.0',
+    'from_spmid': '333.788.0.0',
+    'statistics': '{"appId":100,"platform":5,"abtest":"","version":""}',
+  };
+
+  static Future<LoadingState<void>> _postCommand(
+    String url,
+    Map<String, Object> fields,
+  ) async {
+    final account = Accounts.main;
+    if (!account.isLogin) return const Error('账号未登录');
+    final res = await Request().post(
+      url,
+      data: {...fields, 'csrf': account.csrf},
+      options: Options(contentType: Headers.formUrlEncodedContentType),
+    );
+    return res.data['code'] == 0
+        ? const Success(null)
+        : Error(res.data['message']?.toString() ?? '操作失败');
+  }
+
   static Future<LoadingState<DanmakuPost>> shootDanmaku({
     int type = 1, //弹幕类选择(1：视频弹幕 2：漫画弹幕)
     required int oid, // 视频cid

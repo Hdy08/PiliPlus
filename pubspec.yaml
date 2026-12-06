@@ -269,6 +269,7 @@ flutter:
     - path: assets/images/logo/desktop/
       platforms: [linux, macos]
     - path: assets/images/live/
+    - path: assets/images/grade/
     - path: assets/images/paycoins/
     - path: assets/shaders/
 

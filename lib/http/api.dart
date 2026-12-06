@@ -426,6 +426,10 @@ abstract final class Api {
   // 发送视频弹幕
   //https://github.com/SocialSisterYi/bilibili-API-collect/blob/master/docs/danmaku/action.md
   static const String shootDanmaku = '/x/v2/dm/post';
+  static const String danmakuWebView = '/x/v2/dm/web/view';
+  static const String commandDanmakuVote = '/x/v2/dm/command/vote/post';
+  static const String commandDanmakuGrade = '/x/v2/dm/command/grade/post';
+  static const String commandDanmakuReserve = '/x/activity/reserve';
 
   // 弹幕屏蔽查询（Get）
   static const String danmakuFilter = '/x/dm/filter/user';

@@ -249,6 +249,23 @@ try {
 
 flutter pub get
 
+if ($platform -eq 'windows') {
+    $packageConfig = Get-Content .dart_tool/package_config.json -Raw | ConvertFrom-Json
+    $webviewPackage = $packageConfig.packages | Where-Object name -eq 'flutter_inappwebview_windows'
+    if (-not $webviewPackage) {
+        throw 'flutter_inappwebview_windows is missing from package_config.json'
+    }
+    $webviewRepo = Split-Path -Parent ([uri]$webviewPackage.rootUri).LocalPath
+    $webviewPatch = Join-Path $env:GITHUB_WORKSPACE 'lib/scripts/windows_webview_scale.patch'
+    git -C $webviewRepo apply --reverse --check $webviewPatch 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        git -C $webviewRepo apply $webviewPatch
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Failed to apply the Windows WebView scale patch'
+        }
+    }
+}
+
 $MaterialUiDir = Get-ChildItem "$PubCacheDir/hosted/pub.dev" -Directory |
     Where-Object { $_.Name -like "material_ui-*" } |
     Select-Object -Last 1

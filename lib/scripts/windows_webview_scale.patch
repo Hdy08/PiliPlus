@@ -1,0 +1,162 @@
+diff --git a/flutter_inappwebview_windows/lib/src/in_app_webview/custom_platform_view.dart b/flutter_inappwebview_windows/lib/src/in_app_webview/custom_platform_view.dart
+--- a/flutter_inappwebview_windows/lib/src/in_app_webview/custom_platform_view.dart
++++ b/flutter_inappwebview_windows/lib/src/in_app_webview/custom_platform_view.dart
+@@ -233,8 +233,8 @@
+ }
+
+ class CustomPlatformView extends StatefulWidget {
+-  /// An optional scale factor. Defaults to [FlutterView.devicePixelRatio] for
+-  /// rendering in native resolution.
++  /// An optional scale factor. Defaults to the device pixel ratio from
++  /// [MediaQuery], including any scaling applied by the app.
+   /// Setting this to 1.0 will disable high-DPI support.
+   /// This should only be needed to mimic old behavior before high-DPI support
+   /// was available.
+@@ -271,6 +271,7 @@
+   final _focusNode = FocusNode();
+
+   StreamSubscription? _cursorSubscription;
++  late double _devicePixelRatio;
+
+   @override
+   void initState() {
+@@ -283,16 +284,22 @@
+         },
+         arguments: widget.creationParams);
+
+-    // Report initial surface size and widget position
+-    WidgetsBinding.instance.addPostFrameCallback((_) {
+-      _reportSurfaceSize();
+-      _reportWidgetPosition();
+-    });
+-
+     _cursorSubscription = _controller._cursor.listen((cursor) {
+       setState(() {
+         _cursor = cursor;
+       });
++    });
++  }
++
++  @override
++  void didChangeDependencies() {
++    super.didChangeDependencies();
++    _devicePixelRatio = MediaQuery.maybeDevicePixelRatioOf(context) ??
++        View.of(context).devicePixelRatio;
++    WidgetsBinding.instance.addPostFrameCallback((_) {
++      if (!mounted) return;
++      _reportSurfaceSize();
++      _reportWidgetPosition();
+     });
+   }
+
+@@ -415,7 +422,7 @@
+     if (box != null) {
+       await _controller.ready;
+       unawaited(_controller._setSize(
+-          box.size, widget.scaleFactor ?? window.devicePixelRatio));
++          box.size, widget.scaleFactor ?? _devicePixelRatio));
+     }
+   }
+
+@@ -425,7 +432,7 @@
+       await _controller.ready;
+       final position = box.localToGlobal(Offset.zero);
+       unawaited(_controller._setPosition(
+-          position, widget.scaleFactor ?? window.devicePixelRatio));
++          position, widget.scaleFactor ?? _devicePixelRatio));
+     }
+   }
+
+diff --git a/flutter_inappwebview_windows/windows/custom_platform_view/custom_platform_view.cc b/flutter_inappwebview_windows/windows/custom_platform_view/custom_platform_view.cc
+--- a/flutter_inappwebview_windows/windows/custom_platform_view/custom_platform_view.cc
++++ b/flutter_inappwebview_windows/windows/custom_platform_view/custom_platform_view.cc
+@@ -302,9 +302,7 @@
+       if (size && view) {
+         const auto [width, height, scale_factor] = size.value();
+
+-        view->setSurfaceSize(static_cast<size_t>(width),
+-          static_cast<size_t>(height),
+-          static_cast<float>(scale_factor));
++        view->setSurfaceSize(width, height, static_cast<float>(scale_factor));
+
+         texture_bridge_->Start();
+         return result->Success();
+diff --git a/flutter_inappwebview_windows/windows/in_app_webview/in_app_webview.h b/flutter_inappwebview_windows/windows/in_app_webview/in_app_webview.h
+--- a/flutter_inappwebview_windows/windows/in_app_webview/in_app_webview.h
++++ b/flutter_inappwebview_windows/windows/in_app_webview/in_app_webview.h
+@@ -121,7 +121,7 @@
+     {
+       return surface_.get();
+     }
+-    void setSurfaceSize(size_t width, size_t height, float scale_factor);
++    void setSurfaceSize(double width, double height, float scale_factor);
+     void setPosition(size_t x, size_t y, float scale_factor);
+     void setCursorPos(double x, double y);
+     void setPointerUpdate(int32_t pointer, InAppWebViewPointerEventKind eventKind,
+diff --git a/flutter_inappwebview_windows/windows/in_app_webview/in_app_webview.cpp b/flutter_inappwebview_windows/windows/in_app_webview/in_app_webview.cpp
+--- a/flutter_inappwebview_windows/windows/in_app_webview/in_app_webview.cpp
++++ b/flutter_inappwebview_windows/windows/in_app_webview/in_app_webview.cpp
+@@ -1,3 +1,4 @@
++#include <cmath>
+ #include <cstring>
+ #include <filesystem>
+ #include <nlohmann/json.hpp>
+@@ -1600,7 +1601,7 @@
+   }
+
+   // flutter_view
+-  void InAppWebView::setSurfaceSize(size_t width, size_t height, float scale_factor)
++  void InAppWebView::setSurfaceSize(double width, double height, float scale_factor)
+   {
+     if (!webViewController) {
+       return;
+@@ -1608,16 +1609,16 @@
+
+     if (surface_ && width > 0 && height > 0) {
+       scaleFactor_ = scale_factor;
+-      auto scaled_width = width * scale_factor;
+-      auto scaled_height = height * scale_factor;
++      const auto scaled_width = std::lround(width * scale_factor);
++      const auto scaled_height = std::lround(height * scale_factor);
+
+       RECT bounds;
+       bounds.left = 0;
+       bounds.top = 0;
+-      bounds.right = static_cast<LONG>(scaled_width);
+-      bounds.bottom = static_cast<LONG>(scaled_height);
+-
+-      surface_->put_Size({ scaled_width, scaled_height });
++      bounds.right = scaled_width;
++      bounds.bottom = scaled_height;
++
++      surface_->put_Size({ static_cast<float>(scaled_width), static_cast<float>(scaled_height) });
+
+       wil::com_ptr<ICoreWebView2Controller3> webViewController3;
+       if (SUCCEEDED(webViewController->QueryInterface(IID_PPV_ARGS(&webViewController3)))) {
+@@ -1629,7 +1630,7 @@
+       }
+
+       if (surfaceSizeChangedCallback_) {
+-        surfaceSizeChangedCallback_(width, height);
++        surfaceSizeChangedCallback_(scaled_width, scaled_height);
+       }
+     }
+   }
+@@ -1646,11 +1647,14 @@
+       auto scaled_x = static_cast<int>(x * scale_factor);
+       auto scaled_y = static_cast<int>(y * scale_factor);
+
+-      auto titleBarHeight = ((GetSystemMetrics(SM_CYCAPTION) + GetSystemMetrics(SM_CYFRAME)) * scale_factor) + GetSystemMetrics(SM_CXPADDEDBORDER);
+-      auto borderWidth = (GetSystemMetrics(SM_CXBORDER) + GetSystemMetrics(SM_CXPADDEDBORDER)) * scale_factor;
+-
+       RECT flutterWindowRect;
+       HWND flutterWindowHWnd = plugin->registrar->GetView()->GetNativeWindow();
++      // The window chrome follows monitor DPI, independent of Flutter UI scaling.
++      const auto dpi = GetDpiForWindow(flutterWindowHWnd);
++      const auto paddedBorder = GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi);
++      const auto titleBarHeight = GetSystemMetricsForDpi(SM_CYCAPTION, dpi) +
++        GetSystemMetricsForDpi(SM_CYFRAME, dpi) + paddedBorder;
++      const auto borderWidth = GetSystemMetricsForDpi(SM_CXBORDER, dpi) + paddedBorder;
+       GetWindowRect(flutterWindowHWnd, &flutterWindowRect);
+
+       HWND webViewHWnd;

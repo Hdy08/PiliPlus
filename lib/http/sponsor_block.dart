@@ -9,6 +9,7 @@ import 'package:PiliPlus/models/common/sponsor_block/post_segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
+import 'package:PiliPlus/utils/accounts/account.dart' show NoAccount;
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:dio/dio.dart';
@@ -16,9 +17,9 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 
 /// https://github.com/hanydd/BilibiliSponsorBlock/wiki/API
 abstract final class SponsorBlock {
-  static String get blockServer => Pref.blockServer;
-  static final options = Options(
+  static final _options = Options(
     followRedirects: true,
+    extra: const {'account': NoAccount()},
     // https://github.com/hanydd/BilibiliSponsorBlock/wiki/API#1-%E5%85%AC%E7%94%A8%E5%8F%82%E6%95%B0
     headers: kDebugMode
         ? null
@@ -29,7 +30,7 @@ abstract final class SponsorBlock {
     validateStatus: (status) => true,
   );
 
-  static Error getErrMsg(Response res) {
+  static Error _getErrMsg(Response res) {
     String statusMessage = switch (res.statusCode) {
       200 => '意料之外的响应',
       400 => '参数错误',
@@ -51,123 +52,137 @@ abstract final class SponsorBlock {
     return Error(statusMessage, code: res.statusCode);
   }
 
-  static String _api(String url) => '$blockServer/api/$url';
+  static final _trailingSlashes = RegExp(r'/+$');
+
+  static Future<LoadingState<T>> _request<T>(
+    String path,
+    LoadingState<T>? Function(Object?) decode, {
+    String method = 'GET',
+    Map<String, dynamic>? queryParameters,
+    Object? data,
+  }) async {
+    final urls = {
+      for (final server in [Pref.blockServer, ...Pref.blockFallbackServers])
+        '${server.replaceFirst(_trailingSlashes, '')}/api/$path',
+    };
+    LoadingState<T> result = const Error('服务器地址为空');
+    for (final url in urls) {
+      final response = await Request().request(
+        url,
+        queryParameters: queryParameters,
+        data: data,
+        options: _options.copyWith(method: method),
+      );
+      if (response.statusCode == 200) {
+        try {
+          final decoded = decode(response.data);
+          if (decoded != null) return decoded;
+        } on TypeError {
+          // A server may respond with data that does not match the API schema.
+        } on FormatException {
+          // Try the next address if the response cannot be decoded.
+        }
+      }
+      result = _getErrMsg(response);
+    }
+    return result;
+  }
+
+  static LoadingState<List<SegmentItemModel>>? _decodeSegments(Object? data) =>
+      data is List
+      ? Success(data.map((item) => SegmentItemModel.fromJson(item)).toList())
+      : null;
+
+  static LoadingState<void> _emptySuccess(Object? _) => const Success(null);
 
   static Future<LoadingState<List<SegmentItemModel>>> getSkipSegments({
     required String bvid,
     required int cid,
-  }) async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.skipSegments),
-      queryParameters: {
-        'videoID': bvid,
-        'cid': cid,
-      },
-      options: options,
-    );
-
-    if (res.statusCode == 200) {
-      if (res.data case final List list) {
-        return Success(list.map((i) => SegmentItemModel.fromJson(i)).toList());
-      }
-    }
-    return getErrMsg(res);
-  }
+  }) => _request(
+    SponsorBlockApi.skipSegments,
+    _decodeSegments,
+    queryParameters: {'videoID': bvid, 'cid': cid},
+  );
 
   static Future<LoadingState<void>> voteOnSponsorTime({
     required String uuid,
     int? type,
     SegmentType? category,
-  }) async {
+  }) {
     assert((type == null) != (category == null));
-    final res = await Request().post(
-      _api(SponsorBlockApi.voteOnSponsorTime),
+    return _request(
+      SponsorBlockApi.voteOnSponsorTime,
+      _emptySuccess,
+      method: 'POST',
       queryParameters: {
         'UUID': uuid,
         'type': ?type,
         'category': ?category?.name,
         'userID': Pref.blockUserID,
       },
-      options: options,
     );
-    return res.statusCode == 200 ? const Success(null) : getErrMsg(res);
   }
 
-  static Future<LoadingState<void>> viewedVideoSponsorTime(String uuid) async {
-    final res = await Request().post(
-      _api(SponsorBlockApi.viewedVideoSponsorTime),
-      data: {'UUID': uuid},
-      options: options,
-    );
-    return res.statusCode == 200 ? const Success(null) : getErrMsg(res);
-  }
+  static Future<LoadingState<void>> viewedVideoSponsorTime(String uuid) =>
+      _request(
+        SponsorBlockApi.viewedVideoSponsorTime,
+        _emptySuccess,
+        method: 'POST',
+        data: {'UUID': uuid},
+      );
 
-  static Future<LoadingState<void>> uptimeStatus() async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.uptimeStatus),
-      options: options,
-    );
-    if (res.statusCode == 200 &&
-        res.data is String &&
-        Utils.isStringNumeric(res.data)) {
-      return const Success(null);
-    }
-    return getErrMsg(res);
-  }
+  static Future<LoadingState<void>> uptimeStatus() => _request(
+    SponsorBlockApi.uptimeStatus,
+    (data) => data is String && Utils.isStringNumeric(data)
+        ? const Success(null)
+        : null,
+  );
 
   static Future<LoadingState<UserInfo>> userInfo(
     List<String> query, {
     String? userId,
-  }) async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.userInfo),
-      queryParameters: {
-        'userID': userId ?? Pref.blockUserID,
-        'values': jsonEncode(query),
-      },
-      options: options,
-    );
-    if (res.statusCode == 200) {
-      return Success(UserInfo.fromJson(res.data));
-    }
-    return getErrMsg(res);
-  }
+  }) => _request(
+    SponsorBlockApi.userInfo,
+    (data) =>
+        data is Map<String, dynamic> ? Success(UserInfo.fromJson(data)) : null,
+    queryParameters: {
+      'userID': userId ?? Pref.blockUserID,
+      'values': jsonEncode(query),
+    },
+  );
 
   static Future<LoadingState<List<SegmentItemModel>>> postSkipSegments({
     required String bvid,
     required int cid,
     required double videoDuration,
     required List<PostSegmentModel> segments,
-  }) async {
-    final res = await Request().post(
-      _api(SponsorBlockApi.skipSegments),
-      data: {
-        'videoID': bvid,
-        'cid': cid.toString(),
-        'userID': Pref.blockUserID,
-        'userAgent': kDebugMode
-            ? Constants.userAgent
-            : '${Constants.appName}/${BuildConfig.versionName}',
-        'videoDuration': videoDuration,
-        'segments': segments
-            .map(
-              (item) => {
-                'segment': [item.segment.first, item.segment.second],
-                'category': item.category.name,
-                'actionType': item.actionType.name,
-              },
-            )
-            .toList(),
-      },
-      options: options,
-    );
+  }) => _request(
+    SponsorBlockApi.skipSegments,
+    _decodeSegments,
+    method: 'POST',
+    data: {
+      'videoID': bvid,
+      'cid': cid.toString(),
+      'userID': Pref.blockUserID,
+      'userAgent': kDebugMode
+          ? Constants.userAgent
+          : '${Constants.appName}/${BuildConfig.versionName}',
+      'videoDuration': videoDuration,
+      'segments': segments
+          .map(
+            (item) => {
+              'segment': [item.segment.first, item.segment.second],
+              'category': item.category.name,
+              'actionType': item.actionType.name,
+            },
+          )
+          .toList(),
+    },
+  );
 
-    if (res.statusCode == 200) {
-      if (res.data case final List list) {
-        return Success(list.map((i) => SegmentItemModel.fromJson(i)).toList());
-      }
-    }
-    return getErrMsg(res);
+  static LoadingState<String>? _decodePortVideo(Object? data) {
+    if (data case {'ytbID': final String ytbId}) return Success(ytbId);
+    return null;
   }
 
   /// {
@@ -182,51 +197,27 @@ abstract final class SponsorBlock {
   static Future<LoadingState<String>> getPortVideo({
     required String bvid,
     required int cid,
-  }) async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.portVideo),
-      queryParameters: {
-        'videoID': bvid,
-        'cid': cid.toString(),
-      },
-      options: options,
-    );
-
-    if (res.statusCode == 200) {
-      if (res.data case final Map<String, dynamic> data) {
-        if (data['ytbID'] case String ytbId) {
-          return Success(ytbId);
-        }
-      }
-    }
-    return getErrMsg(res);
-  }
+  }) => _request(
+    SponsorBlockApi.portVideo,
+    _decodePortVideo,
+    queryParameters: {'videoID': bvid, 'cid': cid.toString()},
+  );
 
   static Future<LoadingState<String>> postPortVideo({
     required String bvid,
     required int cid,
     required String ytbId,
     required int videoDuration,
-  }) async {
-    final res = await Request().post(
-      _api(SponsorBlockApi.portVideo),
-      data: {
-        'bvID': bvid,
-        'cid': cid.toString(),
-        'ytbID': ytbId,
-        'userID': Pref.blockUserID,
-        'biliDuration': videoDuration,
-      },
-      options: options,
-    );
-
-    if (res.statusCode == 200) {
-      if (res.data case final Map<String, dynamic> data) {
-        if (data['UUID'] case String uuid) {
-          return Success(uuid);
-        }
-      }
-    }
-    return getErrMsg(res);
-  }
+  }) => _request(
+    SponsorBlockApi.portVideo,
+    _decodePortVideo,
+    method: 'POST',
+    data: {
+      'bvID': bvid,
+      'cid': cid.toString(),
+      'ytbID': ytbId,
+      'userID': Pref.blockUserID,
+      'biliDuration': videoDuration,
+    },
+  );
 }

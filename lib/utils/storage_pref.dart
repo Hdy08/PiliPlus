@@ -351,6 +351,12 @@ abstract final class Pref {
     defaultValue: HttpString.sponsorBlockBaseUrl,
   );
 
+  static List<String> get blockFallbackServers =>
+      (_setting.get(SettingBoxKey.blockFallbackServers) as List?)
+          ?.whereType<String>()
+          .toList() ??
+      const [];
+
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);
 

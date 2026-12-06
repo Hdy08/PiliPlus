@@ -7,7 +7,6 @@ import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
 import 'package:PiliPlus/pages/setting/slide_color_picker.dart';
-import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -38,6 +37,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   String _userId = Pref.blockUserID;
   bool _blockToast = Pref.blockToast;
   String _blockServer = Pref.blockServer;
+  List<String> _blockFallbackServers = Pref.blockFallbackServers;
   bool _blockTrack = Pref.blockTrack;
   final _serverStatus = Rxn<bool>();
   final _userInfo = LoadingState<UserInfo>.loading().obs;
@@ -329,7 +329,6 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                     Get.back();
                     _blockServer = HttpString.sponsorBlockBaseUrl;
                     setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
                     (context as Element).markNeedsBuild();
                   },
                   child: const Text('重置'),
@@ -348,7 +347,6 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                     Get.back();
                     _blockServer = _textController.text;
                     setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
                     _checkServerStatus();
                     _getUserInfo();
                     (context as Element).markNeedsBuild();
@@ -368,6 +366,34 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           style: subTitleStyle,
         ),
       );
+    },
+  );
+
+  Widget _blockFallbackServersItem(
+    TextStyle titleStyle,
+    TextStyle subTitleStyle,
+  ) => ListTile(
+    dense: true,
+    title: Text('备用地址', style: titleStyle),
+    subtitle: _blockFallbackServers.isEmpty
+        ? null
+        : Text(
+            _blockFallbackServers.join('\n'),
+            style: subTitleStyle,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+    onTap: () async {
+      final addresses = await showDialog<List<String>>(
+        context: context,
+        builder: (_) => _FallbackServersDialog(
+          addresses: _blockFallbackServers,
+          titleStyle: titleStyle,
+        ),
+      );
+      if (addresses == null || !mounted) return;
+      await setting.put(SettingBoxKey.blockFallbackServers, addresses);
+      if (mounted) setState(() => _blockFallbackServers = addresses);
     },
   );
 
@@ -513,6 +539,10 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           SliverToBoxAdapter(
             child: _blockServerItem(theme, titleStyle, subTitleStyle),
           ),
+          sliverDivider,
+          SliverToBoxAdapter(
+            child: _blockFallbackServersItem(titleStyle, subTitleStyle),
+          ),
           dividerL,
           SliverToBoxAdapter(child: _aboutItem(titleStyle, subTitleStyle)),
           dividerL,
@@ -639,6 +669,102 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           ),
         );
       },
+    );
+  }
+}
+
+class _FallbackServersDialog extends StatefulWidget {
+  const _FallbackServersDialog({
+    required this.addresses,
+    required this.titleStyle,
+  });
+
+  final List<String> addresses;
+  final TextStyle titleStyle;
+
+  @override
+  State<_FallbackServersDialog> createState() => _FallbackServersDialogState();
+}
+
+class _FallbackServersDialogState extends State<_FallbackServersDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final _addresses = {
+    for (final address in widget.addresses) UniqueKey(): address,
+    UniqueKey(): '',
+  };
+
+  void _onChanged(UniqueKey key, String text) {
+    if (text.trim().isEmpty) {
+      if (key != _addresses.keys.last) {
+        setState(() => _addresses.remove(key));
+      }
+    } else {
+      _addresses[key] = text;
+      if (key == _addresses.keys.last) {
+        setState(() => _addresses[UniqueKey()] = '');
+      }
+    }
+  }
+
+  String? _validateAddress(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) return null;
+    final uri = Uri.tryParse(text);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return '请输入有效的 HTTP 或 HTTPS 服务器地址';
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final outline = Theme.of(context).colorScheme.outline;
+    return AlertDialog(
+      title: Text('备用地址', style: widget.titleStyle),
+      scrollable: true,
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final MapEntry(:key, :value) in _addresses.entries)
+              TextFormField(
+                key: key,
+                initialValue: value,
+                keyboardType: TextInputType.url,
+                autofocus: key == _addresses.keys.first,
+                onChanged: (text) => _onChanged(key, text),
+                validator: _validateAddress,
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, const <String>[]),
+          child: const Text('重置'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text('取消', style: TextStyle(color: outline)),
+        ),
+        TextButton(
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) return;
+            final addresses = {
+              for (final address in _addresses.values)
+                if (address.trim().isNotEmpty) address.trim(),
+            };
+            Navigator.pop(context, addresses.toList());
+          },
+          child: const Text('确定'),
+        ),
+      ],
     );
   }
 }

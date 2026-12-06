@@ -8,6 +8,7 @@ import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -32,7 +33,16 @@ class _Controller extends Fake implements PlPlayerController {
   @override
   Timer? longPressTimer;
 
-  int backwardTicks = 0, backwardEnds = 0;
+  @override
+  final position = 42.obs;
+
+  @override
+  final seekPosition = 7.obs;
+
+  int backwardTicks = 0, backwardEnds = 0, previewHides = 0;
+
+  @override
+  void hidePreviewIfNeeded() => previewHides++;
 
   @override
   void multiBackwardStart([dynamic timer]) => backwardTicks++;
@@ -97,6 +107,8 @@ void main() {
     expect(controller.backwardEnds, 0);
 
     await tester.sendKeyDownEvent(LogicalKeyboardKey.keyB);
+    expect(controller.previewHides, 1);
+    expect(controller.seekPosition.value, 42);
     await tester.pump(const Duration(milliseconds: 650));
     expect(controller.backwardTicks, 3);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.keyB);

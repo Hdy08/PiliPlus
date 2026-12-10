@@ -11,6 +11,14 @@ class PlayerNotice extends StatelessWidget {
 
   static const bottomInset = 75.0;
 
+  static final _slide = Tween<Offset>(
+    begin: const Offset(-1, 0),
+    end: Offset.zero,
+  );
+
+  static Widget slideTransition(Animation<double> animation, Widget child) =>
+      SlideTransition(position: animation.drive(_slide), child: child);
+
   final String text;
   final VoidCallback onTap;
   final IconData? icon;
@@ -48,4 +56,55 @@ class PlayerNotice extends StatelessWidget {
       ),
     );
   }
+}
+
+class AnimatedPlayerNotice extends StatefulWidget {
+  const AnimatedPlayerNotice({required this.notice, super.key});
+
+  final PlayerNotice? notice;
+
+  @override
+  State<AnimatedPlayerNotice> createState() => _AnimatedPlayerNoticeState();
+}
+
+class _AnimatedPlayerNoticeState extends State<AnimatedPlayerNotice> {
+  bool _ready = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.notice != null) {
+      // AnimatedSwitcher shows its initial child without a transition.
+      _ready = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _ready = true);
+      });
+    }
+  }
+
+  static Widget _transition(Widget child, Animation<double> animation) =>
+      AnimatedBuilder(
+        animation: animation,
+        child: PlayerNotice.slideTransition(animation, child),
+        builder: (context, child) => IgnorePointer(
+          ignoring: animation.status == AnimationStatus.reverse,
+          child: child,
+        ),
+      );
+
+  static Widget _layout(Widget? current, List<Widget> previous) => Stack(
+    alignment: Alignment.bottomLeft,
+    children: [...previous, ?current],
+  );
+
+  @override
+  Widget build(BuildContext context) => ClipRect(
+    child: AnimatedSwitcher(
+      // Match the AnimatedList duration used by the segment notices.
+      duration: const Duration(milliseconds: 300),
+      transitionBuilder: _transition,
+      layoutBuilder: _layout,
+      child: _ready ? widget.notice : null,
+    ),
+  );
 }

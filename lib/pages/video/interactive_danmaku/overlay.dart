@@ -270,8 +270,8 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _fadeCard(
-                    minimized
+                  AnimatedPlayerNotice(
+                    notice: minimized
                         ? PlayerNotice(
                             key: ValueKey((card.id, card.startMs)),
                             text: card.kind.type.label,

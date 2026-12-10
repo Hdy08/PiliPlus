@@ -213,13 +213,28 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
         final compact = find.widgetWithText(PlayerNotice, '评分弹幕');
         final segment = find.widgetWithText(PlayerNotice, '跳过: 片头');
         final full = find.text('评分测试');
         final listState = noticesKey.currentState!;
         final minimizeByDefault =
             displayMode != InteractiveDanmakuDisplayMode.expanded;
+        if (minimizeByDefault) {
+          // Initially active notices also slide in from the left.
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 150));
+          final halfway = tester.getRect(compact);
+          expect(
+            compact.hitTestable(at: const Alignment(.75, 0)),
+            findsOneWidget,
+          );
+          await tester.pumpAndSettle();
+          final settled = tester.getRect(compact);
+          expect(halfway.left, closeTo(settled.left - settled.width / 2, .01));
+          expect(halfway.top, settled.top);
+        } else {
+          await tester.pumpAndSettle();
+        }
         expect(full, minimizeByDefault ? findsNothing : findsOneWidget);
         player.isFullScreen.value = true;
         await tester.pumpAndSettle();
@@ -272,7 +287,18 @@ void main() {
         await tester.tap(find.byIcon(Icons.close));
         await tester.pumpAndSettle();
         expect(compact, findsOneWidget);
+        final beforeExit = tester.getRect(compact);
         player.seek(6000);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+        final halfway = tester.getRect(compact);
+        expect(
+          halfway.left,
+          closeTo(beforeExit.left - beforeExit.width / 2, .01),
+        );
+        expect(halfway.top, beforeExit.top);
+        expect(compact.hitTestable(at: const Alignment(.75, 0)), findsNothing);
+        expect(tester.getRect(segment), segmentRect);
         await tester.pumpAndSettle();
         expect(compact, findsNothing);
         expect(full, findsNothing);

@@ -661,14 +661,9 @@ class VideoDetailController extends GetxController
   Widget buildItem(Object item, Animation<double> animation) {
     return Align(
       alignment: Alignment.centerLeft,
-      child: SlideTransition(
-        position: animation.drive(
-          Tween<Offset>(
-            begin: const Offset(-1.0, 0.0),
-            end: Offset.zero,
-          ),
-        ),
-        child: Padding(
+      child: PlayerNotice.slideTransition(
+        animation,
+        Padding(
           padding: const EdgeInsets.only(top: 5),
           child: GestureDetector(
             onHorizontalDragUpdate: (DragUpdateDetails details) {

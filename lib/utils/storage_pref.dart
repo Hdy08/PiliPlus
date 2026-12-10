@@ -22,6 +22,7 @@ import 'package:PiliPlus/models/common/super_resolution_type.dart';
 import 'package:PiliPlus/models/common/theme/theme_type.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/cdn_type.dart';
+import 'package:PiliPlus/models/common/video/interactive_danmaku_display_mode.dart';
 import 'package:PiliPlus/models/common/video/subtitle_pref_type.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
 import 'package:PiliPlus/models/user/danmaku_rule.dart';
@@ -1157,6 +1158,19 @@ abstract final class Pref {
 
   static int get interactiveDanmaku =>
       _setting.get(SettingBoxKey.interactiveDanmaku, defaultValue: 0);
+
+  static InteractiveDanmakuDisplayMode get interactiveDanmakuDisplayMode {
+    final stored = _setting.get(SettingBoxKey.interactiveDanmakuDisplayMode);
+    if (stored is int &&
+        stored >= 0 &&
+        stored < InteractiveDanmakuDisplayMode.values.length) {
+      return InteractiveDanmakuDisplayMode.values[stored];
+    }
+    // Preserve the choice from the earlier two-option setting.
+    return _setting.get(SettingBoxKey.minimizeInteractiveDanmaku) == false
+        ? .expanded
+        : .minimized;
+  }
 
   static int get foldDepth =>
       _setting.get(SettingBoxKey.foldDepth, defaultValue: 0);

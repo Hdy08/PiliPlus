@@ -48,6 +48,7 @@ import 'package:PiliPlus/pages/video/view_point/view.dart';
 import 'package:PiliPlus/pages/video/widgets/header_control.dart';
 import 'package:PiliPlus/pages/video/widgets/intro_layout.dart';
 import 'package:PiliPlus/pages/video/widgets/player_focus.dart';
+import 'package:PiliPlus/pages/video/widgets/player_notice.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/models/fullscreen_mode.dart';
 import 'package:PiliPlus/plugin/pl_player/models/play_repeat.dart';
@@ -1256,6 +1257,15 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     ],
   );
 
+  bool get _hasPlayer =>
+      videoDetailController.videoState.value &&
+      videoDetailController.autoPlay &&
+      plPlayerController?.videoController != null;
+
+  double get _noticeBottom => isFullScreen
+      ? max(PlayerNotice.bottomInset, maxHeight * 0.25)
+      : PlayerNotice.bottomInset;
+
   Widget plPlayer({
     required double width,
     required double height,
@@ -1269,10 +1279,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     onPopInvokedWithResult:
         videoDetailController.plPlayerController.onPopInvokedWithResult,
     child: Obx(
-      () =>
-          !videoDetailController.videoState.value ||
-              !videoDetailController.autoPlay ||
-              plPlayerController?.videoController == null
+      () => !_hasPlayer
           ? const SizedBox.shrink()
           : PLVideoPlayer(
               maxWidth: width,
@@ -1302,9 +1309,32 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
                     ),
               showEpisodes: showEpisodes,
               showViewPoints: showViewPoints,
+              noticeBottom: _noticeBottom,
+              segmentNotices: isPipMode ? null : _buildSegmentNotices(context),
             ),
     ),
   );
+
+  Widget? _buildSegmentNotices(BuildContext context) {
+    final detail = videoDetailController;
+    if (!detail.plPlayerController.enableBlock &&
+        !detail.continuePlayingPart &&
+        detail.listData.isEmpty) {
+      return null;
+    }
+    return SizedBox(
+      width: MediaQuery.textScalerOf(context).scale(120),
+      child: AnimatedList(
+        padding: EdgeInsets.zero,
+        key: detail.listKey,
+        reverse: true,
+        shrinkWrap: true,
+        initialItemCount: detail.listData.length,
+        itemBuilder: (context, index, animation) =>
+            detail.buildItem(detail.listData[index], animation),
+      ),
+    );
+  }
 
   late ThemeData theme;
   ColorScheme get colorScheme => theme.colorScheme;
@@ -1506,7 +1536,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   Widget videoPlayer({required double width, required double height}) {
-    final isFullScreen = this.isFullScreen;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -1545,58 +1574,14 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         }),
         manualPlayerWidget(height),
 
-        if (videoDetailController.plPlayerController.enableBlock ||
-            videoDetailController.continuePlayingPart)
-          Positioned(
-            left: 16,
-            bottom: isFullScreen ? max(75, maxHeight * 0.25) : 75,
-            width: MediaQuery.textScalerOf(context).scale(120),
-            child: AnimatedList(
-              padding: EdgeInsets.zero,
-              key: videoDetailController.listKey,
-              reverse: true,
-              shrinkWrap: true,
-              initialItemCount: videoDetailController.listData.length,
-              itemBuilder: (context, index, animation) {
-                return videoDetailController.buildItem(
-                  videoDetailController.listData[index],
-                  animation,
-                );
-              },
-            ),
-          ),
+        Obx(() {
+          if (_hasPlayer) return const SizedBox.shrink();
+          if (_buildSegmentNotices(context) case final notices?) {
+            return Positioned(left: 16, bottom: _noticeBottom, child: notices);
+          }
+          return const SizedBox.shrink();
+        }),
 
-        // for debug
-        // Positioned(
-        //   right: 16,
-        //   bottom: 75,
-        //   child: FilledButton.tonal(
-        //     onPressed: () {
-        //       videoDetailController.onAddItem(
-        //         SegmentModel(
-        //           UUID: '',
-        //           segmentType:
-        //               SegmentType.values[Utils.random.nextInt(
-        //                 SegmentType.values.length,
-        //               )],
-        //           segment: Pair(first: 0, second: 0),
-        //           skipType: SkipType.alwaysSkip,
-        //         ),
-        //       );
-        //     },
-        //     child: const Text('skip'),
-        //   ),
-        // ),
-        // Positioned(
-        //   right: 16,
-        //   bottom: 120,
-        //   child: FilledButton.tonal(
-        //     onPressed: () {
-        //       videoDetailController.onAddItem(2);
-        //     },
-        //     child: const Text('index'),
-        //   ),
-        // ),
         Obx(
           () {
             if (videoDetailController.showSteinEdgeInfo.value) {

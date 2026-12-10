@@ -6,10 +6,12 @@ import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/http/danmaku.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/user.dart';
+import 'package:PiliPlus/models/common/video/interactive_danmaku_display_mode.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/interactive_danmaku/model.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/widgets/action_item.dart';
+import 'package:PiliPlus/pages/video/widgets/player_notice.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
@@ -37,7 +39,10 @@ class InteractiveDanmakuOverlay extends StatefulWidget {
     required this.cards,
     required this.selection,
     required this.hidden,
+    required this.displayMode,
     this.controlInsets,
+    this.segmentNotices,
+    this.noticeBottom = PlayerNotice.bottomInset,
     super.key,
   });
 
@@ -49,7 +54,10 @@ class InteractiveDanmakuOverlay extends StatefulWidget {
   final List<InteractiveDanmaku> cards;
   final int selection;
   final bool hidden;
+  final InteractiveDanmakuDisplayMode displayMode;
   final ValueListenable<EdgeInsets?>? controlInsets;
+  final Widget? segmentNotices;
+  final double noticeBottom;
 
   @override
   State<InteractiveDanmakuOverlay> createState() =>
@@ -82,7 +90,7 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
         : colors.onPrimary;
   }
 
-  final _dismissed = <(String, int)>{};
+  final _minimized = <(String, int), bool>{};
   final _votes = <String, int>{};
   final _scores = <String, int>{};
   final _reservations = <String, bool>{};
@@ -106,6 +114,7 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.player != widget.player) {
       _result = null;
+      _minimized.clear();
       oldWidget.player.removePositionListener(_onPosition);
       widget.player.addPositionListener(_onPosition);
     }
@@ -143,8 +152,7 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
       final card = result.card;
       if (position >= result.startMs &&
           position < result.endMs &&
-          card.kind.type.isEnabled(widget.selection) &&
-          !_dismissed.contains((card.id, card.startMs))) {
+          card.kind.type.isEnabled(widget.selection)) {
         return card;
       }
     }
@@ -154,7 +162,6 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
       if (position >= card.startMs &&
           position < card.endMs &&
           card.kind.type.isEnabled(widget.selection) &&
-          !_dismissed.contains((card.id, card.startMs)) &&
           !_isResultCard(card)) {
         return card;
       }
@@ -216,25 +223,73 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
     }
   }
 
+  void _setMinimized(InteractiveDanmaku card, bool minimized) {
+    if (!identical(card, _active)) return;
+    if (minimized) _cancelTriple();
+    setState(() => _minimized[(card.id, card.startMs)] = minimized);
+  }
+
+  Widget _fadeCard(Widget? child) => AnimatedSwitcher(
+    duration: _fadeDuration,
+    transitionBuilder: (child, animation) => AnimatedBuilder(
+      animation: animation,
+      child: FadeTransition(opacity: animation, child: child),
+      builder: (context, child) => IgnorePointer(
+        ignoring: animation.status == AnimationStatus.reverse,
+        child: child,
+      ),
+    ),
+    child: child,
+  );
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Obx(() {
+    final isFullScreen = widget.player.isFullScreen.value;
     final card = _active;
-    // The card layout and text use the same scale when fitted to the video.
-    return MediaQuery.withNoTextScaling(
-      child: AnimatedSwitcher(
-        duration: _fadeDuration,
-        transitionBuilder: (child, animation) => AnimatedBuilder(
-          animation: animation,
-          child: FadeTransition(opacity: animation, child: child),
-          builder: (context, child) => IgnorePointer(
-            ignoring: animation.status == AnimationStatus.reverse,
-            child: child,
+    final minimized =
+        card != null &&
+        (_minimized[(card.id, card.startMs)] ??
+            widget.displayMode.shouldMinimize(isFullScreen: isFullScreen));
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Full card layout and text use the same scale when fitted to the video.
+        MediaQuery.withNoTextScaling(
+          child: _fadeCard(
+            card == null || minimized ? null : _positionedCard(card),
           ),
         ),
-        child: card == null ? null : _positionedCard(card),
-      ),
+        Positioned.fill(
+          left: 16,
+          right: 16,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: widget.noticeBottom),
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _fadeCard(
+                    minimized
+                        ? PlayerNotice(
+                            key: ValueKey((card.id, card.startMs)),
+                            text: card.kind.type.label,
+                            icon: card.kind.type.icon,
+                            onTap: () => _setMinimized(card, false),
+                          )
+                        : null,
+                  ),
+                  if (widget.segmentNotices case final notices?)
+                    Flexible(child: notices),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
-  }
+  });
 
   Widget _positionedCard(InteractiveDanmaku card) {
     return LayoutBuilder(
@@ -303,24 +358,22 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
                 frame.left + frame.width * card.position.dx,
                 frame.top + frame.height * card.position.dy,
               );
-              final closeOutset = card.kind == .attention ? 0.0 : _closeOutset;
               final isGrade = card.kind == .grade;
               final topOutset = isGrade
                   ? _GradeCard.previewOutset
-                  : closeOutset;
+                  : _closeOutset;
               final cardWidget = _buildCard(
                 card,
-                bounds.width - closeOutset,
-                closeOutset,
+                bounds.width - _closeOutset,
                 topOutset,
               );
               return CustomSingleChildLayout(
                 delegate: _CardPosition(
                   bounds,
                   anchor,
-                  Offset(closeOutset / 2, -topOutset / 2),
+                  Offset(_closeOutset / 2, -topOutset / 2),
                   unscaledWidth: isGrade
-                      ? _GradeCard.width + closeOutset
+                      ? _GradeCard.width + _closeOutset
                       : null,
                 ),
                 child: isGrade
@@ -337,7 +390,6 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
   Widget _buildCard(
     InteractiveDanmaku card,
     double width,
-    double closeOutset,
     double topOutset,
   ) {
     final theme = ThemeData.dark(useMaterial3: true);
@@ -352,12 +404,12 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
         children: [
           if (card.kind == .grade)
             Padding(
-              padding: EdgeInsets.only(right: closeOutset),
+              padding: const EdgeInsets.only(right: _closeOutset),
               child: _grade(card),
             )
           else
             Padding(
-              padding: EdgeInsets.only(top: topOutset, right: closeOutset),
+              padding: EdgeInsets.only(top: topOutset, right: _closeOutset),
               child: Material(
                 borderRadius: card.kind == .link
                     ? const BorderRadius.horizontal(
@@ -388,60 +440,53 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
                 ),
               ),
             ),
-          if (closeOutset > 0)
-            Positioned(
-              top: topOutset - closeOutset,
-              right: 0,
-              child: Material(
-                color: Colors.black.withValues(alpha: .3),
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: () => setState(() {
-                    _dismissed.add((card.id, card.startMs));
-                    if (_isResultCard(card)) _result = null;
-                    _updateActive(
-                      _cardAt(widget.player.positionInMilliseconds),
-                    );
-                  }),
-                  child: SizedBox.square(
-                    dimension: 16,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        ValueListenableBuilder(
-                          valueListenable: _position,
-                          builder: (context, position, _) {
-                            final result = _isResultCard(card) ? _result : null;
-                            final start = result?.submitted == true
-                                ? result!.startMs
-                                : card.startMs;
-                            final end = result?.endMs ?? card.endMs;
-                            return Arc(
-                              size: 15,
-                              color: _secondaryText,
-                              progress:
-                                  1 -
-                                  ((position - start) / (end - start)).clamp(
-                                    0.0,
-                                    1.0,
-                                  ),
-                              strokeWidth: .75,
-                            );
-                          },
-                        ),
-                        const Icon(
-                          Icons.close,
-                          color: _secondaryText,
-                          size: 11,
-                          semanticLabel: '关闭互动卡片',
-                        ),
-                      ],
-                    ),
+          Positioned(
+            top: topOutset - _closeOutset,
+            right: 0,
+            child: Material(
+              color: Colors.black.withValues(alpha: .3),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => _setMinimized(card, true),
+                child: SizedBox.square(
+                  dimension: 16,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      ValueListenableBuilder(
+                        valueListenable: _position,
+                        builder: (context, position, _) {
+                          final result = _isResultCard(card) ? _result : null;
+                          final start = result?.submitted == true
+                              ? result!.startMs
+                              : card.startMs;
+                          final end = result?.endMs ?? card.endMs;
+                          return Arc(
+                            size: 15,
+                            color: _secondaryText,
+                            progress:
+                                1 -
+                                ((position - start) / (end - start)).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                            strokeWidth: .75,
+                          );
+                        },
+                      ),
+                      const Icon(
+                        Icons.close,
+                        color: _secondaryText,
+                        size: 11,
+                        semanticLabel: '最小化互动卡片',
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
+          ),
         ],
       ),
     );

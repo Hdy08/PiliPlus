@@ -3,18 +3,20 @@ import 'dart:ui' show Offset;
 
 import 'package:PiliPlus/grpc/bilibili/community/service/dm/v1.pb.dart'
     show CommandDm;
+import 'package:material_ui/material_ui.dart' show IconData, Icons;
 
 enum InteractiveDanmakuType {
-  guide('互动引导', 1),
-  link('关联视频', 2),
-  vote('投票弹幕', 4),
-  reserve('下期预告', 8),
-  grade('评分弹幕', 16);
+  guide('互动引导', 1, Icons.thumb_up_outlined),
+  link('关联视频', 2, Icons.video_library_outlined),
+  vote('投票弹幕', 4, Icons.poll_outlined),
+  reserve('下期预告', 8, Icons.notifications_outlined),
+  grade('评分弹幕', 16, Icons.star_outline_rounded);
 
-  const InteractiveDanmakuType(this.label, this.flag);
+  const InteractiveDanmakuType(this.label, this.flag, this.icon);
 
   final String label;
   final int flag;
+  final IconData icon;
 
   bool isEnabled(int selection) => selection & flag != 0;
 }

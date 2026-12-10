@@ -1,6 +1,7 @@
 import 'dart:math' show max;
 
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
+import 'package:PiliPlus/models/common/video/interactive_danmaku_display_mode.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/video/interactive_danmaku/model.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
@@ -66,7 +67,8 @@ Future<void> _showInteractiveDanmakuDialog(
   VoidCallback refresh,
 ) async {
   var selection = Pref.interactiveDanmaku;
-  final result = await showDialog<int>(
+  var displayMode = Pref.interactiveDanmakuDisplayMode;
+  final result = await showDialog<(int, InteractiveDanmakuDisplayMode)>(
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) => AlertDialog(
@@ -79,16 +81,21 @@ Future<void> _showInteractiveDanmakuDialog(
             for (final type in InteractiveDanmakuType.values)
               CheckboxListTile(
                 title: Text(type.label),
-                secondary: Icon(switch (type) {
-                  .guide => Icons.thumb_up_outlined,
-                  .link => Icons.video_library_outlined,
-                  .vote => Icons.poll_outlined,
-                  .reserve => Icons.notifications_outlined,
-                  .grade => Icons.star_outline_rounded,
-                }),
+                secondary: Icon(type.icon),
                 value: type.isEnabled(selection),
                 onChanged: (_) => setState(() => selection ^= type.flag),
               ),
+            const Divider(),
+            PopupModel(
+              title: '默认行为',
+              leading: const Icon(Icons.picture_in_picture_outlined),
+              value: () => displayMode,
+              items: InteractiveDanmakuDisplayMode.values,
+              onSelected: (value, refresh) {
+                displayMode = value;
+                refresh();
+              },
+            ).widget,
           ],
         ),
         actions: [
@@ -97,16 +104,24 @@ Future<void> _showInteractiveDanmakuDialog(
             child: const Text('取消'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, selection),
+            onPressed: () => Navigator.pop(context, (selection, displayMode)),
             child: const Text('确定'),
           ),
         ],
       ),
     ),
   );
-  if (result != null && result != Pref.interactiveDanmaku) {
-    await GStorage.setting.put(SettingBoxKey.interactiveDanmaku, result);
-    if (context.mounted) refresh();
+  if (result case (final flags, final mode)?) {
+    final changes = {
+      if (flags != Pref.interactiveDanmaku)
+        SettingBoxKey.interactiveDanmaku: flags,
+      if (mode != Pref.interactiveDanmakuDisplayMode)
+        SettingBoxKey.interactiveDanmakuDisplayMode: mode.index,
+    };
+    if (changes.isNotEmpty) {
+      await GStorage.setting.putAll(changes);
+      if (context.mounted) refresh();
+    }
   }
 }
 

@@ -31,6 +31,7 @@ import 'package:PiliPlus/pages/live_room/widgets/bottom_control.dart'
     as live_bottom;
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/interactive_danmaku/overlay.dart';
+import 'package:PiliPlus/pages/video/widgets/player_notice.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/post_panel/popup_menu_text.dart';
@@ -101,6 +102,8 @@ class PLVideoPlayer extends StatefulWidget {
     this.danmuWidget,
     this.showEpisodes,
     this.showViewPoints,
+    this.segmentNotices,
+    this.noticeBottom = PlayerNotice.bottomInset,
     this.fill = Colors.black,
     this.alignment = Alignment.center,
     super.key,
@@ -116,6 +119,8 @@ class PLVideoPlayer extends StatefulWidget {
   final Widget? danmuWidget;
   final ugc.ShowEpisodes? showEpisodes;
   final VoidCallback? showViewPoints;
+  final Widget? segmentNotices;
+  final double noticeBottom;
   final Color fill;
   final Alignment alignment;
 
@@ -1607,34 +1612,6 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
           ),
         ),
 
-        if (widget.videoDetailController case final detail?
-            when !detail.isFileSource)
-          Positioned.fill(
-            child: Obx(() {
-              final selection = detail.interactiveCardSelection.value;
-              final cid = detail.cid.value;
-              final cards = detail.interactiveCards.value;
-              if (cards.isEmpty || plPlayerController.cid != cid) {
-                return const SizedBox.shrink();
-              }
-              final seeking = plPlayerController.isSeeking.value;
-              final locked = plPlayerController.controlsLock.value;
-              _updateInteractiveCardInsets();
-              return InteractiveDanmakuOverlay(
-                key: ValueKey((detail.aid, cid)),
-                detail: detail,
-                player: plPlayerController,
-                video: videoController,
-                transformation: _transformationController,
-                alignment: widget.alignment,
-                cards: cards,
-                selection: selection,
-                hidden: seeking || locked || plPlayerController.isPipMode,
-                controlInsets: _interactiveCardInsets,
-              );
-            }),
-          ),
-
         // 头部、底部控制条
         Positioned.fill(
           top: -1,
@@ -1696,6 +1673,41 @@ class _PLVideoPlayerState extends State<PLVideoPlayer>
             ),
           ),
         ),
+
+        if (widget.videoDetailController case final detail?)
+          Positioned.fill(
+            child: Obx(() {
+              final selection = detail.interactiveCardSelection.value;
+              final cid = detail.cid.value;
+              final cards = detail.interactiveCards.value;
+              final displayMode = detail.interactiveCardDisplayMode.value;
+              final hasCards =
+                  !detail.isFileSource &&
+                  cards.isNotEmpty &&
+                  plPlayerController.cid == cid;
+              if (!hasCards && widget.segmentNotices == null) {
+                return const SizedBox.shrink();
+              }
+              final seeking = plPlayerController.isSeeking.value;
+              final locked = plPlayerController.controlsLock.value;
+              _updateInteractiveCardInsets();
+              return InteractiveDanmakuOverlay(
+                key: ValueKey((detail.aid, cid)),
+                detail: detail,
+                player: plPlayerController,
+                video: videoController,
+                transformation: _transformationController,
+                alignment: widget.alignment,
+                cards: hasCards ? cards : const [],
+                selection: selection,
+                hidden: seeking || locked || plPlayerController.isPipMode,
+                displayMode: displayMode,
+                controlInsets: _interactiveCardInsets,
+                segmentNotices: widget.segmentNotices,
+                noticeBottom: widget.noticeBottom,
+              );
+            }),
+          ),
 
         // Positioned(
         //   right: 25,

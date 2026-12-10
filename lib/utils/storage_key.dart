@@ -265,7 +265,9 @@ abstract final class SettingBoxKey {
       appFont = 'appFont',
       defaultThreadedReply = 'defaultThreadedReply',
       foldDepth = 'foldDepth',
-      interactiveDanmaku = 'interactiveDanmaku';
+      interactiveDanmaku = 'interactiveDanmaku',
+      minimizeInteractiveDanmaku = 'minimizeInteractiveDanmaku',
+      interactiveDanmakuDisplayMode = 'interactiveDanmakuDisplayMode';
 }
 
 abstract final class LocalCacheKey {

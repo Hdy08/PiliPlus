@@ -38,13 +38,13 @@ import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
 import 'package:PiliPlus/models_new/video/video_stein_edgeinfo/data.dart';
 import 'package:PiliPlus/pages/audio/view.dart';
 import 'package:PiliPlus/pages/common/publish/publish_route.dart';
-import 'package:PiliPlus/pages/search/widgets/search_text.dart';
 import 'package:PiliPlus/pages/sponsor_block/block_mixin.dart';
 import 'package:PiliPlus/pages/video/download_panel/view.dart';
 import 'package:PiliPlus/pages/video/interactive_danmaku/model.dart';
 import 'package:PiliPlus/pages/video/introduction/pgc/controller.dart';
 import 'package:PiliPlus/pages/video/introduction/ugc/controller.dart';
 import 'package:PiliPlus/pages/video/medialist/view.dart';
+import 'package:PiliPlus/pages/video/widgets/player_notice.dart';
 import 'package:PiliPlus/pages/video/note/view.dart';
 import 'package:PiliPlus/pages/video/post_panel/view.dart';
 import 'package:PiliPlus/pages/video/send_danmaku/view.dart';
@@ -122,6 +122,8 @@ class VideoDetailController extends GetxController
   final RxBool videoState = false.obs;
   final interactiveCards = Rx<List<InteractiveDanmaku>>(const []);
   late final interactiveCardSelection = Pref.interactiveDanmaku.obs;
+  late final interactiveCardDisplayMode =
+      Pref.interactiveDanmakuDisplayMode.obs;
   StreamSubscription? _interactiveCardSettings;
   Future<void>? _interactiveCardRequest;
   bool _interactiveCardsLoaded = false;
@@ -478,12 +480,16 @@ class VideoDetailController extends GetxController
     isFileSource = sourceType == SourceType.file;
     isPlayAll = sourceType != SourceType.normal && !isFileSource;
     if (!isFileSource) {
-      _interactiveCardSettings = GStorage.setting
-          .watch(key: SettingBoxKey.interactiveDanmaku)
-          .listen((_) {
+      _interactiveCardSettings = GStorage.setting.watch().listen((event) {
+        switch (event.key) {
+          case SettingBoxKey.interactiveDanmaku:
             interactiveCardSelection.value = Pref.interactiveDanmaku;
             if (videoState.value) unawaited(loadInteractiveCards());
-          });
+          case SettingBoxKey.interactiveDanmakuDisplayMode:
+            interactiveCardDisplayMode.value =
+                Pref.interactiveDanmakuDisplayMode;
+        }
+      });
     }
     if (isFileSource) {
       initFileSource(args['entry']);
@@ -653,7 +659,6 @@ class VideoDetailController extends GetxController
 
   @override
   Widget buildItem(Object item, Animation<double> animation) {
-    final theme = ThemeUtils.theme;
     return Align(
       alignment: Alignment.centerLeft,
       child: SlideTransition(
@@ -671,17 +676,11 @@ class VideoDetailController extends GetxController
                 onRemoveItem(listData.indexOf(item), item);
               }
             },
-            child: SearchText(
-              bgColor: theme.colorScheme.secondaryContainer.withValues(
-                alpha: 0.8,
-              ),
-              textColor: theme.colorScheme.onSecondaryContainer,
-              padding: const .symmetric(horizontal: 8, vertical: 4),
-              fontSize: 14,
+            child: PlayerNotice(
               text: item is SegmentModel
                   ? '跳过: ${item.segmentType.shortTitle}'
                   : '上次看到第${(item as int) + 1}P，点击跳转',
-              onTap: (_) {
+              onTap: () {
                 if (item is int) {
                   try {
                     final part = ugcIntroCtr.videoDetail.value.pages![item];

@@ -305,16 +305,6 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
               );
               final closeOutset = card.kind == .attention ? 0.0 : _closeOutset;
               final isGrade = card.kind == .grade;
-              final gradeScale = isGrade
-                  ? math.min(
-                      1.0,
-                      math.min(
-                        bounds.width / (_GradeCard.width + closeOutset),
-                        bounds.height /
-                            (_GradeCard.height + _GradeCard.previewOutset),
-                      ),
-                    )
-                  : 1.0;
               final topOutset = isGrade
                   ? _GradeCard.previewOutset
                   : closeOutset;
@@ -327,7 +317,11 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
               return CustomSingleChildLayout(
                 delegate: _CardPosition(
                   bounds,
-                  anchor + Offset(closeOutset / 2, -topOutset / 2) * gradeScale,
+                  anchor,
+                  Offset(closeOutset / 2, -topOutset / 2),
+                  unscaledWidth: isGrade
+                      ? _GradeCard.width + closeOutset
+                      : null,
                 ),
                 child: isGrade
                     ? FittedBox(fit: BoxFit.scaleDown, child: cardWidget)
@@ -652,102 +646,105 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
     final cover = card.textValue('arc_pic');
     final duration = card.intValue('arc_duration');
     final busy = _busy.contains(card.id);
-    return SizedBox(
-      width: 290,
-      height: 50,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: InkWell(
-              hoverColor: Colors.white12,
-              onTap: busy || (aid == null && epid <= 0 && jump.isEmpty)
-                  ? null
-                  : () => _run(card.id, () async {
-                      if (epid > 0) {
-                        await PageUtils.viewPgc(epId: epid);
-                      } else if (aid != null) {
-                        await PiliScheme.videoPush(
-                          aid,
-                          validBvid ? bvid : null,
-                        );
-                      } else {
-                        await _openUrl(jump);
-                      }
-                    }, login: false),
-              child: Row(
-                children: [
-                  if (width >= 170 && cover.isNotEmpty)
-                    Stack(
-                      alignment: Alignment.bottomRight,
-                      children: [
-                        NetworkImgLayer(
-                          src: cover.http2https,
-                          width: 90,
-                          height: 50,
-                          borderRadius: BorderRadius.zero,
-                        ),
-                        if (duration > 0)
-                          DecoratedBox(
-                            decoration: const BoxDecoration(
-                              color: Colors.black54,
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(3),
-                              child: Text(
-                                DurationUtils.formatDuration(duration),
-                                style: const TextStyle(fontSize: 11),
-                              ),
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: InkWell(
+            hoverColor: Colors.white12,
+            onTap: busy || (aid == null && epid <= 0 && jump.isEmpty)
+                ? null
+                : () => _run(card.id, () async {
+                    if (epid > 0) {
+                      await PageUtils.viewPgc(epId: epid);
+                    } else if (aid != null) {
+                      await PiliScheme.videoPush(
+                        aid,
+                        validBvid ? bvid : null,
+                      );
+                    } else {
+                      await _openUrl(jump);
+                    }
+                  }, login: false),
+            child: Row(
+              children: [
+                if (width >= 170 && cover.isNotEmpty)
+                  Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      NetworkImgLayer(
+                        src: cover.http2https,
+                        width: 90,
+                        height: 50,
+                        borderRadius: BorderRadius.zero,
+                      ),
+                      if (duration > 0)
+                        DecoratedBox(
+                          decoration: const BoxDecoration(
+                            color: Colors.black54,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: Text(
+                              DurationUtils.formatDuration(duration),
+                              style: const TextStyle(fontSize: 11),
                             ),
                           ),
-                      ],
+                        ),
+                    ],
+                  ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 9,
                     ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 9,
+                    child: Text(
+                      card.title.isEmpty ? '关联视频' : card.title,
+                      strutStyle: const StrutStyle(
+                        fontSize: 12,
+                        height: 17 / 12,
+                        leadingDistribution: TextLeadingDistribution.even,
                       ),
-                      child: Text(
-                        card.title.isEmpty ? '关联视频' : card.title,
-                        style: const TextStyle(height: 17 / 12),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          if (aid != null) ...[
-            Container(
-              width: 1,
-              margin: const EdgeInsets.symmetric(vertical: 7),
-              color: Colors.white38,
-            ),
-            SizedBox(
-              width: 50,
-              child: Semantics(
-                toggled: saved,
-                child: InkWell(
-                  hoverColor: Colors.white12,
-                  onTap: busy
-                      ? null
-                      : () => _run(card.id, () async {
-                          final result = await (saved
-                              ? UserHttp.toViewDel(aids: aid)
-                              : UserHttp.toViewLater(aid: aid));
-                          if (mounted && result.isSuccess) {
-                            setState(() {
-                              if (saved) {
-                                _watchLater.remove(aid);
-                              } else {
-                                _watchLater.add(aid);
-                              }
-                            });
-                          }
-                        }),
+        ),
+        if (aid != null) ...[
+          Container(
+            width: 1,
+            margin: const EdgeInsets.symmetric(vertical: 7),
+            color: Colors.white38,
+          ),
+          SizedBox(
+            width: 50,
+            child: Semantics(
+              toggled: saved,
+              child: InkWell(
+                hoverColor: Colors.white12,
+                onTap: busy
+                    ? null
+                    : () => _run(card.id, () async {
+                        final result = await (saved
+                            ? UserHttp.toViewDel(aids: aid)
+                            : UserHttp.toViewLater(aid: aid));
+                        if (mounted && result.isSuccess) {
+                          setState(() {
+                            if (saved) {
+                              _watchLater.remove(aid);
+                            } else {
+                              _watchLater.add(aid);
+                            }
+                          });
+                        }
+                      }),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -762,9 +759,17 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
                 ),
               ),
             ),
-          ],
+          ),
         ],
+      ],
+    );
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: 290,
+        maxWidth: 290,
+        minHeight: 50,
       ),
+      child: IntrinsicHeight(child: row),
     );
   }
 
@@ -789,7 +794,7 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
     return SizedBox(
       width: 177,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -865,8 +870,8 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
               textStyle: _cardTextStyle,
               child: InkWell(
                 onTap: onTap,
-                child: SizedBox(
-                  height: 26,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 26),
                   child: Padding(
                     padding: const EdgeInsets.only(left: 10, right: 6),
                     child: Row(
@@ -1071,9 +1076,12 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
             card.intValue('premiere_state') >= 2);
     final expired = !ready && (reserveState > 0 || liveState > 0);
     final time = _reserveTime(card, live: live);
-    return SizedBox(
-      width: 290,
-      height: 50,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: 290,
+        maxWidth: 290,
+        minHeight: 50,
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         child: Row(
@@ -1085,15 +1093,22 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
                 children: [
                   Text(
                     card.title.isEmpty ? (live ? '直播预约' : '下期预告') : card.title,
-                    style: const TextStyle(fontSize: 14, height: 20 / 14),
+                    style: const TextStyle(fontSize: 14),
+                    strutStyle: const StrutStyle(
+                      fontSize: 14,
+                      height: 20 / 14,
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
                     [if (time.isNotEmpty) time, '$count人预约'].join('  '),
-                    style: const TextStyle(
-                      color: _secondaryText,
+                    style: const TextStyle(color: _secondaryText),
+                    strutStyle: const StrutStyle(
+                      fontSize: 12,
                       height: 17 / 12,
+                      leadingDistribution: TextLeadingDistribution.even,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1264,6 +1279,8 @@ class _ParticipationHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
       children: [
         Expanded(
           child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -1298,7 +1315,6 @@ class _GradeCard extends StatefulWidget {
   });
 
   static const width = 206.0;
-  static const height = 62.0;
   static const previewOutset = 39.0;
   static const averageStartMs = 600.0;
   static const animationEndMs = 770.0;
@@ -1345,7 +1361,7 @@ class _GradeCardState extends State<_GradeCard> {
             top: 7,
             child: Transform.scale(
               scale: i + 1 == _preview ? 1.3 - .6 * shrink : 1 - .3 * shrink,
-              alignment: Alignment.bottomLeft,
+              alignment: Alignment.centerLeft,
               child: Opacity(
                 opacity: (i + 1) * 2 <= widget.score ? 1 : 1 - .5 * shrink,
                 child: skin.icon(18, filled: (i + 1) * 2 <= widget.score),
@@ -1390,69 +1406,68 @@ class _GradeCardState extends State<_GradeCard> {
   Widget build(BuildContext context) {
     final rated = widget.score > 0;
     final skin = widget.skin;
-    final body = SizedBox(
-      height: _GradeCard.height,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
-            child: SizedBox(
-              height: 14,
-              child: _ParticipationHeader(
-                title: widget.title,
-                count: widget.count,
-              ),
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 14),
+            child: _ParticipationHeader(
+              title: widget.title,
+              count: widget.count,
             ),
           ),
-          SizedBox(
-            height: 32,
-            child: rated
-                ? widget.resultAnimation == null
-                      ? _buildResult(_GradeCard.animationEndMs)
-                      : AnimatedBuilder(
-                          animation: widget.resultAnimation!,
-                          builder: (_, _) =>
-                              _buildResult(widget.resultAnimation!.value),
-                        )
-                : MouseRegion(
-                    onExit: (_) => setState(() => _preview = 0),
-                    child: Row(
-                      children: [
-                        for (var rating = 1; rating <= 5; rating++)
-                          Expanded(
-                            child: Semantics(
-                              button: true,
-                              label: '$rating${skin.unit}',
-                              child: InkWell(
-                                onHover: (hovered) {
-                                  if (hovered) {
-                                    setState(() => _preview = rating);
-                                  }
-                                },
-                                onTap: widget.onRate == null
-                                    ? null
-                                    : () => widget.onRate!(rating),
-                                hoverColor: Colors.transparent,
-                                child: Center(
-                                  child: AnimatedScale(
-                                    scale: rating == _preview ? 1.3 : 1,
-                                    duration: const Duration(milliseconds: 200),
-                                    curve: Curves.ease,
-                                    child: skin.icon(
-                                      18,
-                                      filled: rating <= _preview,
-                                    ),
+        ),
+        SizedBox(
+          height: 32,
+          child: rated
+              ? widget.resultAnimation == null
+                    ? _buildResult(_GradeCard.animationEndMs)
+                    : AnimatedBuilder(
+                        animation: widget.resultAnimation!,
+                        builder: (_, _) =>
+                            _buildResult(widget.resultAnimation!.value),
+                      )
+              : MouseRegion(
+                  onExit: (_) => setState(() => _preview = 0),
+                  child: Row(
+                    children: [
+                      for (var rating = 1; rating <= 5; rating++)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            label: '$rating${skin.unit}',
+                            child: InkWell(
+                              onHover: (hovered) {
+                                if (hovered) {
+                                  setState(() => _preview = rating);
+                                }
+                              },
+                              onTap: widget.onRate == null
+                                  ? null
+                                  : () => widget.onRate!(rating),
+                              hoverColor: Colors.transparent,
+                              child: Center(
+                                child: AnimatedScale(
+                                  scale: rating == _preview ? 1.3 : 1,
+                                  duration: const Duration(milliseconds: 200),
+                                  curve: Curves.ease,
+                                  child: skin.icon(
+                                    18,
+                                    filled: rating <= _preview,
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
-          ),
-        ],
-      ),
+                ),
+        ),
+        const SizedBox(height: 2),
+      ],
     );
     return DefaultTextStyle(
       style: _cardTextStyle,
@@ -1543,8 +1558,8 @@ class _VoteNumbers extends StatelessWidget {
       Curves.ease,
     );
     final blend = (slide / .41).clamp(0.0, 1.0);
-    return SizedBox(
-      height: 26,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 26),
       child: ClipRect(
         child: Stack(
           alignment: Alignment.centerRight,
@@ -1614,28 +1629,45 @@ class _GradePreviewPointer extends CustomClipper<Path> {
 }
 
 class _CardPosition extends SingleChildLayoutDelegate {
-  const _CardPosition(this.bounds, this.anchor);
+  const _CardPosition(
+    this.bounds,
+    this.anchor,
+    this.anchorOffset, {
+    this.unscaledWidth,
+  });
 
   final Rect bounds;
   final Offset anchor;
+  final Offset anchorOffset;
+  final double? unscaledWidth;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
       BoxConstraints(maxWidth: bounds.width, maxHeight: bounds.height);
 
   @override
-  Offset getPositionForChild(Size size, Size childSize) => Offset(
-    (anchor.dx - childSize.width / 2).clamp(
-      bounds.left,
-      bounds.right - childSize.width,
-    ),
-    (anchor.dy - childSize.height / 2).clamp(
-      bounds.top,
-      bounds.bottom - childSize.height,
-    ),
-  );
+  Offset getPositionForChild(Size size, Size childSize) {
+    // Use the fitted size so the offset follows the card's actual font metrics.
+    final scale = unscaledWidth == null
+        ? 1.0
+        : childSize.width / unscaledWidth!;
+    final center = anchor + anchorOffset * scale;
+    return Offset(
+      (center.dx - childSize.width / 2).clamp(
+        bounds.left,
+        bounds.right - childSize.width,
+      ),
+      (center.dy - childSize.height / 2).clamp(
+        bounds.top,
+        bounds.bottom - childSize.height,
+      ),
+    );
+  }
 
   @override
   bool shouldRelayout(_CardPosition oldDelegate) =>
-      oldDelegate.bounds != bounds || oldDelegate.anchor != anchor;
+      oldDelegate.bounds != bounds ||
+      oldDelegate.anchor != anchor ||
+      oldDelegate.anchorOffset != anchorOffset ||
+      oldDelegate.unscaledWidth != unscaledWidth;
 }

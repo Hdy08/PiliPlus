@@ -844,9 +844,10 @@ class _InteractiveDanmakuOverlayState extends State<InteractiveDanmakuOverlay>
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            _ParticipationHeader(
-              title: card.title.isEmpty ? '投票弹幕' : card.title,
-              count: total,
+            Text(
+              card.title.isEmpty ? '投票弹幕' : card.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
             if (options is List)
               for (final option in options.whereType<Map>())

@@ -1,0 +1,40 @@
+diff --git a/packages/flutter/lib/src/widgets/scroll_configuration.dart b/packages/flutter/lib/src/widgets/scroll_configuration.dart
+--- a/packages/flutter/lib/src/widgets/scroll_configuration.dart
++++ b/packages/flutter/lib/src/widgets/scroll_configuration.dart
+@@ -157,5 +157,10 @@ class ScrollBehavior {
+     LogicalKeyboardKey.shiftRight,
+   };
+ 
++  /// Whether physical mouse-wheel signals are handled by an ancestor widget.
++  ///
++  /// When true, [Scrollable] leaves those signals for [buildScrollbar].
++  bool get handlesMouseWheelExternally => false;
++
+   /// Applies a [RawScrollbar] to the child widget on desktop platforms.
+   Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
+@@ -305,6 +310,9 @@ class _WrappedScrollBehavior extends ScrollBehavior {
+   Set<LogicalKeyboardKey> get pointerAxisModifiers =>
+       _pointerAxisModifiers ?? delegate.pointerAxisModifiers;
+ 
++  @override
++  bool get handlesMouseWheelExternally => delegate.handlesMouseWheelExternally;
++
+   @override
+   MultitouchDragStrategy getMultitouchDragStrategy(BuildContext context) {
+     return multitouchDragStrategy ?? delegate.getMultitouchDragStrategy(context);
+diff --git a/packages/flutter/lib/src/widgets/scrollable.dart b/packages/flutter/lib/src/widgets/scrollable.dart
+--- a/packages/flutter/lib/src/widgets/scrollable.dart
++++ b/packages/flutter/lib/src/widgets/scrollable.dart
+@@ -966,6 +974,11 @@ class ScrollableState extends State<Scrollable>
+   }
+ 
+   void _receivedPointerSignal(PointerSignalEvent event) {
++    if (event is PointerScrollEvent &&
++        event.kind == PointerDeviceKind.mouse &&
++        _configuration.handlesMouseWheelExternally) {
++      return;
++    }
+     if (event is PointerScrollEvent && _position != null) {
+       if (_physics != null && !_physics!.shouldAcceptUserOffset(position)) {
+         return;
+       }

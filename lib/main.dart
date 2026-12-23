@@ -94,6 +94,11 @@ Future<void> _initAppPath() async {
 
 void main() async {
   ScaledWidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows) {
+    PaintingBinding.instance.imageCache
+      ..maximumSize = 2048
+      ..maximumSizeBytes = 256 * 1024 * 1024;
+  }
   WindowsImeService.instance.initialize();
   MediaKit.ensureInitialized();
   await _initAppPath();

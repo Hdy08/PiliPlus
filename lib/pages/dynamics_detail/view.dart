@@ -364,23 +364,19 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
       physics: const NeverScrollableScrollPhysics(),
       horizontalDragGestureRecognizer:
           CustomHorizontalDragGestureRecognizer.new,
-      children: DynType.values
-          .map(
-            (e) => switch (e) {
-              .repost => DynRepostPage(
-                isPortrait: isPortrait,
-                id: controller.dynItem.idStr,
-                controller: _repostController,
-              ),
-              .reply => reply,
-              .like => DynLikePage(
-                isPortrait: isPortrait,
-                id: controller.dynItem.idStr,
-                controller: _likeController,
-              ),
-            },
-          )
-          .toList(),
+      children: [
+        DynRepostPage(
+          isPortrait: isPortrait,
+          id: controller.dynItem.idStr,
+          controller: _repostController,
+        ),
+        reply,
+        DynLikePage(
+          isPortrait: isPortrait,
+          id: controller.dynItem.idStr,
+          controller: _likeController,
+        ),
+      ],
     );
     if (isPortrait) {
       return Stack(
@@ -406,13 +402,15 @@ class _DynamicDetailPageState extends CommonDynPageMultiState<DynamicDetailPage>
       child: Builder(
         builder: (context) {
           _scrollable = Scrollable.maybeOf(context);
-          return DynamicPanel(
-            item: controller.dynItem,
-            isDetail: true,
-            isDetailPortraitW: isPortrait,
-            onSetPubSetting: controller.onSetPubSetting,
-            onEdit: _onEdit,
-            onSetReplySubject: controller.onSetReplySubject,
+          return RepaintBoundary(
+            child: DynamicPanel(
+              item: controller.dynItem,
+              isDetail: true,
+              isDetailPortraitW: isPortrait,
+              onSetPubSetting: controller.onSetPubSetting,
+              onEdit: _onEdit,
+              onSetReplySubject: controller.onSetReplySubject,
+            ),
           );
         },
       ),

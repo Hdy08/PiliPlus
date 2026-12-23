@@ -1,0 +1,329 @@
+diff --git a/packages/flutter/lib/src/widgets/nested_scroll_view.dart b/packages/flutter/lib/src/widgets/nested_scroll_view.dart
+index a5ec171f..6686dc91 100644
+--- a/packages/flutter/lib/src/widgets/nested_scroll_view.dart
++++ b/packages/flutter/lib/src/widgets/nested_scroll_view.dart
+@@ -932,6 +932,71 @@ class _NestedScrollCoordinator implements ScrollActivityDelegate, ScrollHoldCont
+     await Future.wait<void>(resultFutures);
+   }
+ 
++  void animateToRetargetable(
++    double to, {
++    required Duration duration,
++    VoidCallback? onComplete,
++  }) {
++    final outerPosition = _outerPosition!;
++    final outerActivity = outerPosition.activity;
++    final innerPositions = _innerPositions;
++    if (outerActivity is RetargetableScrollActivity &&
++        innerPositions.every(
++          (_NestedScrollPosition position) => position.activity is RetargetableScrollActivity,
++        )) {
++      outerActivity.retarget(
++        nestOffset(to, outerPosition),
++        duration: duration,
++        completeOnSettle: false,
++        onComplete: onComplete,
++      );
++      for (final position in innerPositions) {
++        (position.activity as RetargetableScrollActivity).retarget(
++          nestOffset(to, position),
++          duration: duration,
++          completeOnSettle: false,
++        );
++      }
++      return;
++    }
++
++    beginActivity(
++      RetargetableScrollActivity(
++        outerPosition,
++        from: outerPosition.pixels,
++        to: nestOffset(to, outerPosition),
++        duration: duration,
++        vsync: outerPosition.vsync,
++        completeOnSettle: false,
++        onSettled: _finishRetargetableIfSettled,
++        onComplete: onComplete,
++      ),
++      (_NestedScrollPosition position) => RetargetableScrollActivity(
++        position,
++        from: position.pixels,
++        to: nestOffset(to, position),
++        duration: duration,
++        vsync: position.vsync,
++        completeOnSettle: false,
++        onSettled: _finishRetargetableIfSettled,
++      ),
++    );
++  }
++
++  void _finishRetargetableIfSettled() {
++    final outerActivity = _outerPosition?.activity;
++    if (outerActivity is! RetargetableScrollActivity || !outerActivity.isSettled) {
++      return;
++    }
++    if (_innerPositions.any((position) {
++      final activity = position.activity;
++      return activity is! RetargetableScrollActivity || !activity.isSettled;
++    })) {
++      return;
++    }
++    goBallistic(0.0);
++  }
++
+   void jumpTo(double to) {
+     goIdle();
+     _outerPosition!.localJumpTo(nestOffset(to, _outerPosition!));
+@@ -1434,6 +1499,19 @@ class _NestedScrollPosition extends ScrollPosition implements ScrollActivityDele
+     );
+   }
+ 
++  @override
++  void animateToRetargetable(
++    double to, {
++    required Duration duration,
++    VoidCallback? onComplete,
++  }) {
++    coordinator.animateToRetargetable(
++      coordinator.unnestOffset(to, this),
++      duration: duration,
++      onComplete: onComplete,
++    );
++  }
++
+   @override
+   void jumpTo(double value) {
+     return coordinator.jumpTo(coordinator.unnestOffset(value, this));
+diff --git a/packages/flutter/lib/src/widgets/scroll_activity.dart b/packages/flutter/lib/src/widgets/scroll_activity.dart
+index 0854aca3..5511f965 100644
+--- a/packages/flutter/lib/src/widgets/scroll_activity.dart
++++ b/packages/flutter/lib/src/widgets/scroll_activity.dart
+@@ -17,6 +17,7 @@ import 'dart:math' as math;
+ import 'package:flutter/foundation.dart';
+ import 'package:flutter/gestures.dart';
+ import 'package:flutter/rendering.dart';
++import 'package:flutter/scheduler.dart' show Ticker, TickerProvider;
+ 
+ import 'basic.dart';
+ import 'framework.dart';
+@@ -808,3 +809,145 @@ class DrivenScrollActivity extends ScrollActivity {
+     return '${describeIdentity(this)}($_controller)';
+   }
+ }
++
++/// An animation activity that can change its destination without replacing the
++/// active scroll activity or ticker.
++class RetargetableScrollActivity extends ScrollActivity {
++  static const double _settlingFrequencyMultiplier = 7.5;
++  static const double _settlingErrorRatio = 0.005;
++  static const double _minimumSettleDistance = 0.5;
++
++  RetargetableScrollActivity(
++    super.delegate, {
++    required double from,
++    required double to,
++    required Duration duration,
++    required TickerProvider vsync,
++    bool completeOnSettle = true,
++    VoidCallback? onSettled,
++    VoidCallback? onComplete,
++  }) : assert(duration > Duration.zero),
++       _onComplete = onComplete,
++       _position = from,
++       _target = to,
++       _responseDuration = duration {
++    _completeOnSettle = completeOnSettle;
++    _onSettled = onSettled;
++    _settleTolerance = _toleranceFor(_position, _target);
++    _ticker = vsync.createTicker(_tick);
++    _ticker.start();
++  }
++
++  late final Ticker _ticker;
++  VoidCallback? _onComplete;
++  double _position;
++  double _target;
++  Duration _responseDuration;
++  Duration _lastElapsed = Duration.zero;
++  double _velocity = 0.0;
++  late final VoidCallback? _onSettled;
++  late bool _completeOnSettle;
++  late double _settleTolerance;
++  bool _isSettled = false;
++  bool _isDisposed = false;
++
++  bool get isSettled => _isSettled;
++
++  void retarget(
++    double to, {
++    required Duration duration,
++    required bool completeOnSettle,
++    VoidCallback? onComplete,
++  }) {
++    assert(duration > Duration.zero);
++    _target = to;
++    _responseDuration = duration;
++    _completeOnSettle = completeOnSettle;
++    _settleTolerance = _toleranceFor(_position, _target);
++    _onComplete = onComplete;
++    _isSettled = false;
++    if (!_ticker.isActive) {
++      _lastElapsed = Duration.zero;
++      _ticker.start();
++    }
++  }
++
++  double _toleranceFor(double position, double target) =>
++      math.max(
++        _minimumSettleDistance,
++        (target - position).abs() * _settlingErrorRatio,
++      );
++
++  void _tick(Duration elapsed) {
++    if (_isDisposed) return;
++    final deltaTime = elapsed - _lastElapsed;
++    _lastElapsed = elapsed;
++    if (deltaTime <= Duration.zero) return;
++
++    final seconds = deltaTime.inMicroseconds / Duration.microsecondsPerSecond;
++    final angularFrequency =
++        _settlingFrequencyMultiplier *
++        Duration.microsecondsPerSecond /
++        _responseDuration.inMicroseconds;
++    final displacement = _position - _target;
++    final velocityTerm = _velocity + angularFrequency * displacement;
++    final decay = math.exp(-angularFrequency * seconds);
++    final nextPosition =
++        _target + (displacement + velocityTerm * seconds) * decay;
++    final nextVelocity =
++        (_velocity - angularFrequency * velocityTerm * seconds) * decay;
++
++    if (delegate.setPixels(nextPosition).abs() >= precisionErrorTolerance) {
++      delegate.goBallistic(nextVelocity);
++      return;
++    }
++
++    _position = nextPosition;
++    _velocity = nextVelocity;
++    if ((_target - _position).abs() < _settleTolerance) {
++      if (delegate.setPixels(_target).abs() >= precisionErrorTolerance) {
++        delegate.goBallistic(_velocity);
++        return;
++      }
++      _position = _target;
++      _velocity = 0.0;
++      _isSettled = true;
++      _ticker.stop(canceled: false);
++      _onSettled?.call();
++      if (_completeOnSettle) delegate.goBallistic(0.0);
++    }
++  }
++
++  @override
++  void dispatchOverscrollNotification(
++    ScrollMetrics metrics,
++    BuildContext context,
++    double overscroll,
++  ) {
++    OverscrollNotification(
++      metrics: metrics,
++      context: context,
++      overscroll: overscroll,
++      velocity: velocity,
++    ).dispatch(context);
++  }
++
++  @override
++  bool get shouldIgnorePointer => true;
++
++  @override
++  bool get isScrolling => true;
++
++  @override
++  double get velocity => _velocity;
++
++  @override
++  void dispose() {
++    _isDisposed = true;
++    _ticker.dispose();
++    final onComplete = _onComplete;
++    _onComplete = null;
++    super.dispose();
++    onComplete?.call();
++  }
++}
+diff --git a/packages/flutter/lib/src/widgets/scroll_position.dart b/packages/flutter/lib/src/widgets/scroll_position.dart
+index 397b7b51..f3200638 100644
+--- a/packages/flutter/lib/src/widgets/scroll_position.dart
++++ b/packages/flutter/lib/src/widgets/scroll_position.dart
+@@ -15,6 +15,7 @@ library;
+ 
+ import 'dart:async';
+ 
++import 'package:flutter/animation.dart' show Curves;
+ import 'package:flutter/foundation.dart';
+ import 'package:flutter/gestures.dart';
+ import 'package:flutter/physics.dart';
+@@ -925,6 +926,22 @@ abstract class ScrollPosition extends ViewportOffset with ScrollMetrics {
+   @override
+   Future<void> animateTo(double to, {required Duration duration, required Curve curve});
+ 
++  /// Animates to [to], allowing the current activity to update its destination
++  /// while keeping its active ticker when supported by the position.
++  ///
++  /// [onComplete] is called when the animation completes or is interrupted.
++  /// Positions without retargetable activity support use [animateTo].
++  void animateToRetargetable(
++    double to, {
++    required Duration duration,
++    VoidCallback? onComplete,
++  }) {
++    animateTo(to, duration: duration, curve: Curves.linear).then<void>(
++      (_) => onComplete?.call(),
++      onError: (Object _, StackTrace _) => onComplete?.call(),
++    );
++  }
++
+   /// Jumps the scroll position from its current value to the given value,
+   /// without animation, and without checking if the new value is in range.
+   ///
+diff --git a/packages/flutter/lib/src/widgets/scroll_position_with_single_context.dart b/packages/flutter/lib/src/widgets/scroll_position_with_single_context.dart
+index 25af3957..6171bf0e 100644
+--- a/packages/flutter/lib/src/widgets/scroll_position_with_single_context.dart
++++ b/packages/flutter/lib/src/widgets/scroll_position_with_single_context.dart
+@@ -197,6 +197,35 @@ class ScrollPositionWithSingleContext extends ScrollPosition implements ScrollAc
+     return activity.done;
+   }
+ 
++  @override
++  void animateToRetargetable(
++    double to, {
++    required Duration duration,
++    VoidCallback? onComplete,
++  }) {
++    final currentActivity = activity;
++    if (currentActivity is RetargetableScrollActivity) {
++      currentActivity.retarget(
++        to,
++        duration: duration,
++        completeOnSettle: true,
++        onComplete: onComplete,
++      );
++      return;
++    }
++
++    beginActivity(
++      RetargetableScrollActivity(
++        this,
++        from: pixels,
++        to: to,
++        duration: duration,
++        vsync: context.vsync,
++        onComplete: onComplete,
++      ),
++    );
++  }
++
+   @override
+   void jumpTo(double value) {
+     goIdle();

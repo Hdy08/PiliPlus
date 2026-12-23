@@ -75,6 +75,10 @@ $ScaffoldPatch = "lib/scripts/scaffold.patch"
 # custom `HorizontalDragGestureRecognizer` support
 $ScrollableGesturePatch = "lib/scripts/scrollable_gesture.patch"
 
+# let custom scroll behavior own physical mouse-wheel events
+$SmoothMouseWheelPatch = "lib/scripts/smooth_mouse_wheel.patch"
+$SmoothMouseWheelRetargetPatch = "lib/scripts/smooth_mouse_wheel_retarget.patch"
+
 # expose
 $DraggableScrollableSheetPatch = "lib/scripts/draggable_scrollable_sheet.patch"
 
@@ -131,6 +135,7 @@ $patches = @($ModalBarrierPatch, $TextSelectionPatch, $MouseCursorPatch,
             $PopupMenuPatch, $FABPatch, $NullSafetySelectableRegionPatch,
             $SelectableRegionPatch, $EditableTextPatch, $TextFieldPatch,
             $ScrollPositionPatch, $ScrollablePatch, $ScrollableGesturePatch,
+            $SmoothMouseWheelPatch, $SmoothMouseWheelRetargetPatch,
             $DraggableScrollableSheetPatch, $ScaffoldPatch, $TextPatch,
             $TextPainterPatch, $SliverPatch, $RefreshIndicatorPatch,
             $DoubleTapGesturePatch, $MediaQueryPatch)

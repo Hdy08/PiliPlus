@@ -11,7 +11,6 @@ import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
 import 'package:PiliPlus/utils/accounts/account.dart' show NoAccount;
 import 'package:PiliPlus/utils/storage_pref.dart';
-import 'package:PiliPlus/utils/utils.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 
@@ -131,12 +130,8 @@ abstract final class SponsorBlock {
         data: {'UUID': uuid},
       );
 
-  static Future<LoadingState<void>> uptimeStatus() => _request(
-    SponsorBlockApi.uptimeStatus,
-    (data) => data is String && Utils.isStringNumeric(data)
-        ? const Success(null)
-        : null,
-  );
+  static Future<LoadingState<void>> ready() =>
+      _request(SponsorBlockApi.ready, _emptySuccess);
 
   static Future<LoadingState<UserInfo>> userInfo(
     List<String> query, {

@@ -260,7 +260,7 @@ class PlayerFocus extends StatelessWidget {
         return true;
 
       case ShortcutAction.screenshot:
-        if (hasPlayer && isFullScreen) {
+        if (hasPlayer && (isFullScreen || plPlayerController.isDesktopPip)) {
           plPlayerController.takeScreenshot();
         }
         return true;

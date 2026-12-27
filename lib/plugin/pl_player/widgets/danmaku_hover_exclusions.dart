@@ -126,7 +126,6 @@ DanmakuHoverAreas danmakuHoverExclusions({
     }
     if (object is RenderPlayerBar && top != null) {
       visit(object.left, top, true);
-      if (object.title case final title?) visit(title, top, true);
       visit(object.right, top, false);
       return;
     }

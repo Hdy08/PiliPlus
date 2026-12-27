@@ -1,6 +1,6 @@
 import 'dart:math' show max;
 
-import 'package:PiliPlus/common/widgets/custom_icon.dart';
+import 'package:PiliPlus/common/widgets/icon/custom_icons.dart';
 import 'package:PiliPlus/models/common/video/interactive_danmaku_display_mode.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/video/interactive_danmaku/model.dart';
@@ -32,6 +32,14 @@ List<SettingsModel> get dmSettings => [
     setKey: SettingBoxKey.enableTapDm,
     defaultVal: true,
   ),
+  if (PlatformUtils.isMobile)
+    const SwitchModel(
+      title: '双指双击开关弹幕',
+      subtitle: '播放页双指双击屏幕快捷开启或关闭弹幕',
+      leading: Icon(CustomIcons.dm_settings),
+      setKey: SettingBoxKey.enableTwoFingerDoubleTapDm,
+      defaultVal: true,
+    ),
   const NormalModel(
     title: '视频互动卡片',
     leading: Icon(Icons.interests_outlined),

@@ -137,7 +137,7 @@ enum ShortcutAction {
     KeyBinding(LogicalKeyboardKey.keyP),
     desktopOnly: true,
   ),
-  screenshot('截图（全屏时）', .display, KeyBinding(LogicalKeyboardKey.keyS)),
+  screenshot('截图（全屏或桌面画中画）', .display, KeyBinding(LogicalKeyboardKey.keyS)),
   lockControls('锁定屏幕控制', .display, KeyBinding(LogicalKeyboardKey.keyL)),
   toggleDanmaku('弹幕开关', .danmaku, KeyBinding(LogicalKeyboardKey.keyD)),
   sendDanmaku('发送弹幕 / 跳过片段', .danmaku, KeyBinding(LogicalKeyboardKey.enter)),

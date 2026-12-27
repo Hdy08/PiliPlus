@@ -34,6 +34,19 @@ class _Controller extends Fake implements PlPlayerController {
   Timer? longPressTimer;
 
   @override
+  final isFullScreen = false.obs;
+
+  @override
+  bool isDesktopPip = false;
+
+  int screenshots = 0;
+
+  @override
+  Future<void> takeScreenshot() async {
+    screenshots++;
+  }
+
+  @override
   final position = 42.obs;
 
   @override
@@ -76,6 +89,28 @@ void main() {
   final settings = _Settings();
   setUpAll(() => GStorage.setting = settings);
   setUp(settings.data.clear);
+
+  testWidgets('custom screenshot works in desktop PiP and fullscreen only', (
+    tester,
+  ) async {
+    settings.data[SettingBoxKey.customKeyBindings] = {
+      ShortcutAction.screenshot.name: const KeyBinding(LogicalKeyboardKey.keyB)
+          .toJson(),
+    };
+    final controller = _Controller();
+    await _mount(tester, controller);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    expect(controller.screenshots, 0);
+    controller.isDesktopPip = true;
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    expect(controller.screenshots, 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    expect(controller.screenshots, 1);
+    controller.isDesktopPip = false;
+    controller.isFullScreen.value = true;
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+    expect(controller.screenshots, 2);
+  });
 
   testWidgets('a short backward press seeks once on release', (tester) async {
     final controller = _Controller();

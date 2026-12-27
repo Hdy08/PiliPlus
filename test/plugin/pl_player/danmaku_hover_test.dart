@@ -273,7 +273,6 @@ Future<(_Scene, TestGesture)> _mount(
   if (real) {
     s.visible = false;
     s.screen = DanmakuScreen<int>(
-      size: s.size,
       option: const DanmakuOption(duration: 10, fontSize: 18),
       createdController: (controller) => s.source = controller,
     );

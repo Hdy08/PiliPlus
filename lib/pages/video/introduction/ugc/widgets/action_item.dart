@@ -1,4 +1,4 @@
-import 'package:PiliPlus/common/widgets/custom_arc.dart';
+import 'package:PiliPlus/pages/video/introduction/ugc/widgets/triple_widget.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -15,7 +15,7 @@ class ActionItem extends StatelessWidget {
     this.onLongPress,
     this.text,
     this.selectStatus = false,
-    required this.semanticsLabel,
+    this.semanticsLabel,
     this.expand = true,
     this.hitSize,
     this.iconSize = 18,
@@ -33,7 +33,7 @@ class ActionItem extends StatelessWidget {
   final VoidCallback? onLongPress;
   final String? text;
   final bool selectStatus;
-  final String semanticsLabel;
+  final String? semanticsLabel;
   final bool expand;
   final Size? hitSize;
   final double iconSize;
@@ -69,17 +69,12 @@ class ActionItem extends StatelessWidget {
           );
 
     if (animation != null) {
-      child = Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          AnimatedBuilder(
-            animation: animation!,
-            builder: (context, child) =>
-                Arc(size: 28, color: primary, progress: -animation!.value),
-          ),
-          child,
-        ],
+      child = TripleWidget(
+        size: 28,
+        color: primary,
+        strokeWidth: 1.6,
+        animation: animation!,
+        child: child,
       );
     } else {
       child = SizedBox.square(dimension: 28, child: child);

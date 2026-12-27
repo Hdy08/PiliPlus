@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
+import 'package:PiliPlus/common/widgets/view_sliver_safe_area.dart';
 import 'package:PiliPlus/models/common/setting_type.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -23,24 +24,23 @@ class CommonSetting extends StatefulWidget {
 }
 
 class _CommonSettingState extends State<CommonSetting> {
-  late EdgeInsets padding;
   late List<SettingsModel> settings;
   late final StreamSubscription<BoxEvent> _styleSettingListener;
 
-  void _initSetting() {
+  void _initSettings() {
     settings = widget.settingType.settings;
   }
 
   @override
   void initState() {
     super.initState();
-    _initSetting();
+    _initSettings();
     _styleSettingListener = GStorage.setting.watch().listen((event) {
       if (mounted &&
           widget.settingType == .styleSetting &&
           (event.key == SettingBoxKey.horizontalScreen ||
               event.key == SettingBoxKey.enableAdaptiveVideoPlayer)) {
-        setState(_initSetting);
+        setState(_initSettings);
       }
     });
   }
@@ -55,14 +55,8 @@ class _CommonSettingState extends State<CommonSetting> {
   void didUpdateWidget(CommonSetting oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.settingType != oldWidget.settingType) {
-      _initSetting();
+      _initSettings();
     }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    padding = MediaQuery.viewPaddingOf(context);
   }
 
   @override
@@ -70,15 +64,18 @@ class _CommonSettingState extends State<CommonSetting> {
     final showAppBar = widget.showAppBar;
     return SimpleScaffold(
       appBar: showAppBar ? AppBar(title: Text(widget.settingType.title)) : null,
-      body: ListView.builder(
+      body: CustomScrollView(
         key: ValueKey(widget.settingType),
-        padding: EdgeInsets.only(
-          left: showAppBar ? padding.left : 0,
-          right: showAppBar ? padding.right : 0,
-          bottom: padding.bottom + 100,
-        ),
-        itemCount: settings.length,
-        itemBuilder: (context, index) => settings[index].widget,
+        slivers: [
+          ViewSliverSafeArea.bottom(
+            left: showAppBar,
+            right: showAppBar,
+            sliver: SliverList.builder(
+              itemCount: settings.length,
+              itemBuilder: (context, index) => settings[index].widget,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -60,12 +60,14 @@ class ActionItem extends StatelessWidget {
             color: iconColor,
             semanticLabel: semanticsLabel,
           )
-        : SvgPicture.asset(
-            asset,
-            width: iconSize,
-            height: iconSize,
-            colorFilter: ColorFilter.mode(iconColor, BlendMode.srcIn),
-            semanticsLabel: semanticsLabel,
+        : Center(
+            child: SvgPicture.asset(
+              asset,
+              width: iconSize,
+              height: iconSize,
+              colorFilter: ColorFilter.mode(iconColor, BlendMode.srcIn),
+              semanticsLabel: semanticsLabel,
+            ),
           );
 
     if (animation != null) {

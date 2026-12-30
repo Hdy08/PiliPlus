@@ -213,11 +213,14 @@ class _Scene {
                     ),
                     const SizedBox(height: 10),
                     PlayerBar(
-                      left: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      left: PlayerBarRow(
+                        isFullScreen: false,
                         children: [button(90), const _Clock()],
                       ),
-                      right: button(100),
+                      right: PlayerBarRow(
+                        isFullScreen: false,
+                        children: [button(100)],
+                      ),
                     ),
                   ],
                 ),

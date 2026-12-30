@@ -34,7 +34,7 @@ void main() {
   });
 
   test('standard control URLs retain their original resolution', () {
-    for (final (path, expected) in [
+    for (final (path, expected) in const [
       (
         '/upnp/control/AVTransport',
         'http://192.0.2.1:49152/upnp/control/AVTransport',

@@ -1,4 +1,5 @@
 import 'package:PiliPlus/common/widgets/flutter/list_tile.dart';
+import 'package:PiliPlus/pages/setting/widgets/setting_activated.dart';
 import 'package:material_ui/material_ui.dart' hide ListTile;
 
 class NormalItem extends StatefulWidget {
@@ -46,7 +47,10 @@ class _NormalItemState extends State<NormalItem> {
       contentPadding: widget.contentPadding,
       onTap: widget.onTap == null
           ? null
-          : () => widget.onTap!(context, refresh),
+          : () {
+              const SettingActivated().dispatch(context);
+              widget.onTap!(context, refresh);
+            },
       title: Text(
         widget.title ?? widget.getTitle!(),
         style: widget.titleStyle ?? theme.textTheme.titleMedium!,

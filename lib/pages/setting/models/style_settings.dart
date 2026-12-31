@@ -30,6 +30,7 @@ import 'package:PiliPlus/pages/setting/widgets/dual_slider_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/multi_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/ordered_multi_select_dialog.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
+import 'package:PiliPlus/pages/setting/widgets/setting_activated.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/plugin/pl_player/controller.dart';
 import 'package:PiliPlus/plugin/pl_player/utils/fullscreen.dart';
@@ -1060,8 +1061,10 @@ NormalModel _useSSDModel() {
         alignment: .centerRight,
         child: Switch(
           value: file.existsSync(),
-          onChanged: (_) =>
-              onChanged(context, (context as Element).markNeedsBuild),
+          onChanged: (_) {
+            const SettingActivated().dispatch(context);
+            onChanged(context, (context as Element).markNeedsBuild);
+          },
         ),
       ),
     ),

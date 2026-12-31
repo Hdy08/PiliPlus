@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:PiliPlus/common/widgets/dialog/dialog.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/search.dart';
 import 'package:PiliPlus/models/search/suggest.dart';
@@ -58,7 +57,6 @@ class BaseSearchController extends GetxController {
 
   late final Rx<LoadingState<SearchTrendingData>> trendingState;
 
-  final recordSearchHistory = Pref.recordSearchHistory.obs;
   final searchSuggestion = Pref.searchSuggestion;
   final enableTrending = Pref.enableTrending;
   final enableSearchRcmd = Pref.enableSearchRcmd;
@@ -96,7 +94,6 @@ class SSearchController extends GetxController
   final RxBool showUidBtn = false.obs;
 
   // history
-  RxBool get recordSearchHistory => _baseCtr.recordSearchHistory;
   RxList<String> get historyList => _baseCtr.historyList;
 
   // suggestion
@@ -176,7 +173,7 @@ class SSearchController extends GetxController
       return;
     }
 
-    if (recordSearchHistory.value) {
+    if (Pref.recordSearchHistory) {
       final index = historyList.indexOf(text);
       if (index != 0) {
         if (index != -1) historyList.removeAt(index);
@@ -226,14 +223,8 @@ class SSearchController extends GetxController
   }
 
   void onClearHistory() {
-    showConfirmDialog(
-      context: Get.context!,
-      title: const Text('确定清空搜索历史？'),
-      onConfirm: () {
-        historyList.clear();
-        GStorage.historyWord.delete('cacheList');
-      },
-    );
+    historyList.clear();
+    GStorage.historyWord.delete('cacheList');
   }
 
   @override

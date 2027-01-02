@@ -101,7 +101,6 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
         },
       ),
     ),
-    actions: isPortrait ? null : [ratioWidget(), const SizedBox(width: 16)],
   );
 
   Widget _buildBody() => Obx(() {
@@ -113,6 +112,7 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
             showBackToTop: false,
             onRefresh: controller.onRefresh,
             child: DynLayout(
+              indicatorColor: indicatorColor,
               left: CustomScrollView(
                 physics: ReloadScrollPhysics(controller: controller),
                 slivers: [
@@ -130,6 +130,7 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
           );
         } else {
           child = DynLayout(
+            indicatorColor: indicatorColor,
             left: CustomScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
@@ -152,7 +153,6 @@ class _MusicDetailPageState extends CommonDynPageState<MusicDetailPage> {
                 ),
               ),
             ),
-            ratio: controller.ratio,
           );
         }
         return ScaffoldLayout(

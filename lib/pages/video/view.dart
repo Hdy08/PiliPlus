@@ -165,6 +165,10 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
     introController = _initIntroCtr();
 
+    videoDetailController.playOwner = (
+      tag: heroTag,
+      type: introController.runtimeType,
+    );
     _setPlayCallBack();
 
     if (videoDetailController.removeSafeArea) {
@@ -216,7 +220,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   void _setPlayCallBack() {
     PlPlayerController.setPlayCallBack(
       playCallBack,
-      playOwner: (tag: heroTag, type: introController.runtimeType),
+      playOwner: videoDetailController.playOwner,
     );
   }
 
@@ -266,7 +270,6 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
 
       bool exitFlag = true;
 
-      /// 顺序播放 列表循环
       if (shutdownTimerService.isWaiting) {
         shutdownTimerService.handleWaiting();
       } else {
@@ -278,6 +281,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
           case PlayRepeat.listCycle:
           case PlayRepeat.autoPlayRelated:
             exitFlag = !introController.nextPlay();
+          case PlayRepeat.partsOnly:
+            exitFlag = !introController.nextPart();
           case PlayRepeat.pause:
         }
       }
@@ -844,7 +849,7 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
   }
 
   Widget plPlayer({
-    bool isPipMode = false,
+    required bool isPipMode,
   }) => popScope(
     key: videoDetailController.videoPlayerKey,
     canPop:

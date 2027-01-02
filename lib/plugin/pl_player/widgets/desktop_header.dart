@@ -18,8 +18,14 @@
 // ignore_for_file: library_private_types_in_public_api
 
 import 'package:flutter/gestures.dart'
-    show PanGestureRecognizer, HitTestTarget, HitTestEntry;
-import 'package:flutter/rendering.dart' show RenderProxyBox;
+    show
+        PanGestureRecognizer,
+        HitTestTarget,
+        HitTestEntry,
+        PointerDeviceKind,
+        computeHitSlop;
+import 'package:flutter/rendering.dart'
+    show RenderProxyBox, BoxHitTestResult, BoxHitTestEntry;
 import 'package:flutter/widgets.dart';
 
 class DesktopHeader extends SingleChildRenderObjectWidget {
@@ -82,6 +88,8 @@ class _RenderDesktopHeader extends RenderProxyBox {
 
   void _initGestureRecognizer() {
     _panGestureRecognizer ??= _PanGestureRecognizer(headerHeight: _headerHeight)
+      // An empty header can win the gesture arena on pointer down alone.
+      ..onlyAcceptDragOnThreshold = true
       ..onStart = _handleOnPanStart;
   }
 
@@ -97,6 +105,21 @@ class _RenderDesktopHeader extends RenderProxyBox {
     if (event is PointerDownEvent) {
       _panGestureRecognizer?.addPointer(event);
     }
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (size.contains(position)) {
+      final hitTestSelf = this.hitTestSelf(position);
+      if (hitTestSelf) {
+        result.add(BoxHitTestEntry(this, position));
+      }
+      if (hitTestChildren(result, position: position)) {
+        return true;
+      }
+      return hitTestSelf;
+    }
+    return false;
   }
 
   @override
@@ -122,5 +145,21 @@ class _PanGestureRecognizer extends PanGestureRecognizer {
   bool isPointerAllowed(PointerEvent event) {
     return event.localPosition.dy < _headerHeight &&
         super.isPointerAllowed(event as PointerDownEvent);
+  }
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) {
+    // Let buttons tolerate mouse jitter even though the header hit-tests first.
+    if (pointerDeviceKind == .mouse) {
+      return super.hasSufficientGlobalDistanceToAccept(
+        pointerDeviceKind,
+        deviceTouchSlop,
+      );
+    }
+    return globalDistanceMoved.abs() >
+        computeHitSlop(pointerDeviceKind, gestureSettings);
   }
 }
